@@ -29,3 +29,28 @@ vita_create_vpk(gta2_vita.vpk ${VITA_TITLEID} eboot.bin
     FILE sce_sys/livearea/contents/template.xml sce_sys/livearea/contents/template.xml
     FILE config/defaults.ini config/defaults.ini
 )
+
+# Phase 1 check: compile the portable part of the winrecomp runtime for Vita (no SDL, no Vulkan).
+# Only the compile is checked; the link needs the renderer and input from later phases.
+option(VITA_RT_CHECK "compile the portable winrecomp runtime subset (phase 1)" OFF)
+if(VITA_RT_CHECK)
+    set(WR ${CMAKE_CURRENT_SOURCE_DIR}/winrecomp/runtime)
+    add_library(wr_check OBJECT
+        ${WR}/src/wr_core.c
+        ${WR}/src/wr_crash.c
+        ${WR}/src/wr_mem.c
+        ${WR}/src/wr_heap.c
+        ${WR}/src/wr_pe.c
+        ${WR}/src/wr_paths.c
+        ${WR}/src/wr_settings.c
+        ${WR}/src/platform/wr_keys.c
+        ${WR}/src/platform/wr_pad.c
+        ${WR}/src/platform/wr_net.c
+        ${WR}/src/platform/wr_net_nat.c
+        ${WR}/src/win32/misc.c
+        ${WR}/src/libs/miles.c)
+    target_include_directories(wr_check PRIVATE ${WR}/include ${WR}/src ${WR}/../templates/runtime)
+    target_compile_options(wr_check PRIVATE -Wall -Wextra -Wno-unused-parameter -fwrapv -fno-strict-aliasing)
+    target_compile_definitions(wr_check PRIVATE _GNU_SOURCE)
+    set_target_properties(wr_check PROPERTIES C_STANDARD 11)
+endif()

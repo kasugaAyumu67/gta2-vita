@@ -1,0 +1,35 @@
+name: vita-rt-check
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rt-check:
+    name: Compile winrecomp runtime subset (VitaSDK, phase 1)
+    runs-on: ubuntu-latest
+    container:
+      image: vitasdk/vitasdk:latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -S . -B build-check -DVITA_RT_CHECK=ON -DCMAKE_TOOLCHAIN_FILE=$VITASDK/share/vita.toolchain.cmake
+
+      # -k keeps going so the log lists every file that fails, not only the first one.
+      - name: Compile (keep going)
+        run: |
+          set +e
+          cmake --build build-check --target wr_check -- -k 0 2>&1 | tee rt-check.log
+          echo "errors: $(grep -c 'error:' rt-check.log)"
+          exit 0
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rt-check-log
+          path: rt-check.log
+          if-no-files-found: error
