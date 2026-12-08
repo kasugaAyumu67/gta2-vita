@@ -16,7 +16,7 @@ set(VITA_TITLE    "GTA 2")
 set(VITA_VERSION  "01.00")
 
 add_executable(gta2_vita src/main.c)
-target_link_libraries(gta2_vita SceDisplay_stub SceCtrl_stub SceKernel_stub)
+target_link_libraries(gta2_vita SceDisplay_stub SceCtrl_stub SceProcessmgr_stub)
 
 vita_create_self(eboot.bin gta2_vita UNSAFE)
 vita_create_vpk(gta2_vita.vpk ${VITA_TITLEID} eboot.bin
