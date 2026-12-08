@@ -1,0 +1,35 @@
+name: vita
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  vpk:
+    name: Build GTA 2 VPK (VitaSDK)
+    runs-on: ubuntu-latest
+    container:
+      image: vitasdk/vitasdk:latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=$VITASDK/share/vita.toolchain.cmake
+
+      - name: Build
+        run: cmake --build build -j"$(nproc)"
+
+      - name: Check VPK
+        run: |
+          ls -la build/gta2_vita.vpk
+          test "$(stat -c%s build/gta2_vita.vpk)" -gt 0
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gta2-vita-vpk
+          path: build/gta2_vita.vpk
+          if-no-files-found: error
