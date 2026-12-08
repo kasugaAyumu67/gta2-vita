@@ -782,7 +782,14 @@ void recomp_trace_esp(X86Ctx *ctx, const char *name, const char *tag);
  * uintptr_t cast preserves the overflow bits, landing us 4GB+ past
  * our mapping and causing access violations.
  */
+#if defined(__vita__)
+/* Vita (32-bit host, no mmap): one bias per 16 MB entry of guest space, see
+ * wr_mem.c. host = g_xbox_bias[va >> 24] + va. */
+extern uintptr_t g_xbox_bias[256];
+#define XBOX_PTR(addr) (g_xbox_bias[(uint32_t)(addr) >> 24] + (uintptr_t)(uint32_t)(addr))
+#else
 #define XBOX_PTR(addr) ((uintptr_t)(uint32_t)(addr) + g_xbox_mem_offset)
+#endif
 
 /* Guest memory access (option C, C.2).
  *

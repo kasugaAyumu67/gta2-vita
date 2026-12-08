@@ -15,7 +15,7 @@
 #if defined(_WIN32)
 #  define WIN32_LEAN_AND_MEAN
 #  include <windows.h>
-#else
+#elif !defined(__vita__)
 #  include <sys/mman.h>
 #  include <unistd.h>
 #endif
@@ -28,6 +28,94 @@ static uint8_t *g_span;
 
 #define PAGE 4096u
 #define USER_HI 0x80000000u
+
+#if defined(__vita__)
+/* PS Vita: a 32-bit host with no mmap and no fixed placement. The guest space
+ * is split into 16 MB entries; an entry gets its own memblock the first time
+ * something commits in it. g_xbox_bias[i] + va is the host address (the same
+ * design as DestroyAllHumans2-Vita's xboxrecomp, recomp_hostctx.h). Unbacked
+ * entries have bias 0, so a stray access lands on host page 0 and faults. */
+#include <psp2/kernel/sysmem.h>
+
+#define VITA_ENTRY_SHIFT 24
+#define VITA_ENTRY_SIZE  (1u << VITA_ENTRY_SHIFT)
+
+uintptr_t g_xbox_bias[256];
+static uintptr_t g_entry_host[256];   /* host base of each backed entry, 0 = none */
+
+int wr_mem_init(void)
+{
+    memset(g_xbox_bias, 0, sizeof g_xbox_bias);
+    memset(g_entry_host, 0, sizeof g_entry_host);
+    g_xbox_mem_offset = 0;   /* flat offset is unused on Vita */
+    wr_log("mem: Vita guest space, 16 MB entries on demand");
+    return 1;
+}
+
+static int vita_entry_back(uint32_t i)
+{
+    void *p = NULL;
+    if (g_entry_host[i])
+        return 1;
+    SceUID uid = sceKernelAllocMemBlock("gta2mem", SCE_KERNEL_MEMBLOCK_TYPE_USER_RW,
+                                        (SceSize)VITA_ENTRY_SIZE, NULL);
+    if (uid >= 0 && sceKernelGetMemBlockBase(uid, &p) >= 0 && p) {
+        /* memblock: freed with the process */
+    } else {
+        p = malloc(VITA_ENTRY_SIZE);
+        if (!p) {
+            wr_log("mem: no %u KB for guest entry 0x%02X", (unsigned)(VITA_ENTRY_SIZE / 1024), (unsigned)i);
+            return 0;
+        }
+    }
+    memset(p, 0, VITA_ENTRY_SIZE);
+    g_entry_host[i] = (uintptr_t)p;
+    g_xbox_bias[i] = (uintptr_t)p - ((uintptr_t)i << VITA_ENTRY_SHIFT);
+    return 1;
+}
+
+int wr_mem_commit(uint32_t va, uint32_t size)
+{
+    if (!size)
+        return 1;
+    if (va < WR_NULL_GUARD || (uint64_t)va + size > USER_HI)
+        return 0;
+    uint32_t i, first = va >> VITA_ENTRY_SHIFT;
+    uint32_t last = (uint32_t)(((uint64_t)va + size - 1) >> VITA_ENTRY_SHIFT);
+    for (i = first; i <= last; i++)
+        if (!vita_entry_back(i))
+            return 0;
+    return 1;
+}
+
+void wr_mem_decommit(uint32_t va, uint32_t size)
+{
+    /* Decommitted memory reads as zero when committed again. The memblocks stay. */
+    uint64_t end = (uint64_t)va + size, cur = va;
+    while (cur < end) {
+        uint32_t i = (uint32_t)(cur >> VITA_ENTRY_SHIFT);
+        uint64_t next = (uint64_t)(i + 1) << VITA_ENTRY_SHIFT;
+        uint64_t stop = next < end ? next : end;
+        if (g_entry_host[i])
+            memset((uint8_t *)g_entry_host[i] + (cur - ((uint64_t)i << VITA_ENTRY_SHIFT)), 0,
+                   (size_t)(stop - cur));
+        cur = stop;
+    }
+}
+
+uint32_t wr_va_vita(const void *p)
+{
+    uintptr_t h = (uintptr_t)p;
+    uint32_t i;
+    for (i = 0; i < 256; i++) {
+        uintptr_t b = g_entry_host[i];
+        if (b && h >= b && h < b + VITA_ENTRY_SIZE)
+            return (i << VITA_ENTRY_SHIFT) + (uint32_t)(h - b);
+    }
+    return 0;
+}
+
+#else   /* not Vita: the 4 GiB reservation below */
 
 int wr_mem_init(void)
 {
@@ -84,6 +172,8 @@ void wr_mem_decommit(uint32_t va, uint32_t size)
     memset(g_span + lo, 0, hi - lo);
 #endif
 }
+
+#endif   /* not Vita */
 
 /* ---- VirtualAlloc regions ----------------------------------------------------
  *

@@ -158,7 +158,7 @@ static LONG WINAPI on_exception(EXCEPTION_POINTERS *ep)
     report(name, fault);
     return EXCEPTION_CONTINUE_SEARCH;
 }
-#else
+#elif !defined(__vita__)
 static void on_signal(int sig, siginfo_t *si, void *uc)
 {
     (void)uc;
@@ -252,6 +252,8 @@ void wr_crash_init(void)
                 CloseHandle(t);
         }
     }
+#elif defined(__vita__)
+    /* Vita: no POSIX crash handler yet (phase 1). Faults show up as plain host crashes. */
 #else
     struct sigaction sa;
     memset(&sa, 0, sizeof sa);

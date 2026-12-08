@@ -42,8 +42,12 @@ typedef SOCKET sock_t;
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
+#ifndef __vita__
 #include <ifaddrs.h>
+#endif
+#ifndef __vita__
 #include <net/if.h>
+#endif
 #include <netdb.h>
 #include <netinet/in.h>
 #include <sys/socket.h>

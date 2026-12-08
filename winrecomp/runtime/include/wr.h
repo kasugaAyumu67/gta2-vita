@@ -57,10 +57,15 @@ void wr_mem_decommit(uint32_t va, uint32_t size);
 int  wr_mem_valid(uint32_t va, uint32_t size);
 
 static inline void *wr_ptr(uint32_t va) { return (void *)(uintptr_t)XBOX_PTR(va); }
+#if defined(__vita__)
+uint32_t wr_va_vita(const void *p);   /* wr_mem.c: host pointer -> guest VA, 0 if none */
+static inline uint32_t wr_va(const void *p) { return wr_va_vita(p); }
+#else
 static inline uint32_t wr_va(const void *p)
 {
     return (uint32_t)((uintptr_t)p - (uintptr_t)g_xbox_mem_offset);
 }
+#endif
 static inline uint32_t wr_rd32(uint32_t va) { return MEM32(va); }
 static inline void wr_wr32(uint32_t va, uint32_t v) { MEM32(va) = v; }
 static inline uint16_t wr_rd16(uint32_t va) { return MEM16(va); }
