@@ -39,12 +39,13 @@ jobs:
       - name: Download installer
         run: |
           mkdir -p "$GITHUB_WORKSPACE/port/work/download"
-          curl -fL --retry 3 -o "$GITHUB_WORKSPACE/port/work/download/GTA2.exe" "$GTA2_DATA_URL"
+          curl -fL --retry 3 -w 'final host: %{url_effective}\n' -o "$GITHUB_WORKSPACE/port/work/download/GTA2.exe" "$GTA2_DATA_URL"
           F="$GITHUB_WORKSPACE/port/work/download/GTA2.exe"
           size=$(stat -c%s "$F")
           type=$(file -b "$F")
           echo "downloaded $size bytes: ${type:0:60}"
           if [ "$size" -lt 1000000 ]; then
+            echo "page title: $(grep -o '<title>[^<]*' "$F" | head -1 | cut -c1-120)"
             echo "::error::Downloaded only $size bytes. GTA2_DATA_URL must be a direct download link (installer GTA2.exe, or a .zip of an installed GTA 2 folder), not a web page or a preview link."
             exit 1
           fi
