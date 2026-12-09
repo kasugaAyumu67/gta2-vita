@@ -97,3 +97,39 @@ jobs:
           path: port/work/lift/gen/gta2/src
           retention-days: 3
           if-no-files-found: error
+
+  # Syntax check of the lifted C for the Vita (ARMv7). Parse only, no link; -k style: every file is tried,
+  # and the log lists all errors. The link comes after the renderer and input are in place.
+  compile:
+    name: Compile lifted C for Vita (syntax)
+    needs: lift
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    container:
+      image: vitasdk/vitasdk:latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: gta2-generated-c
+          path: port/work/lift/gen/gta2/src
+
+      - name: Syntax-check each file
+        run: |
+          W="$GITHUB_WORKSPACE"
+          GEN="$W/port/work/lift/gen/gta2/src"
+          INC="-I$GEN -I$W/winrecomp/templates/runtime -I$W/winrecomp/runtime/include -I$W/winrecomp/runtime/src -I$W/port/src"
+          : > compile.log
+          for f in "$GEN"/*.c; do
+            arm-vita-eabi-gcc -std=gnu11 -w -fsyntax-only $INC "$f" >> compile.log 2>&1
+            echo "$(basename "$f") rc=$?" >> compile.log
+          done
+          echo "files: $(grep -c ' rc=' compile.log)  ok: $(grep -c ' rc=0' compile.log)"
+          echo "error lines: $(grep -c 'error' compile.log)"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gta2-compile-log
+          path: compile.log
+          if-no-files-found: error
