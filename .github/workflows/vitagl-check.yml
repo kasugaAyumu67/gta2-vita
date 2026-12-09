@@ -28,3 +28,21 @@ jobs:
           for n in $NAMES; do
             if grep -qrw "$n" $HDRS 2>/dev/null; then echo "HAS  $n"; else echo "MISS $n"; fi
           done
+
+  probe:
+    name: Build and link the vitaGL GLES2 probe
+    runs-on: ubuntu-latest
+    container:
+      image: vitasdk/vitasdk:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and link
+        run: |
+          SRC=vita/gl_probe/main.c
+          arm-vita-eabi-gcc -std=gnu11 -O2 -Wall -Wno-unused-function "$SRC" -o gl_probe.elf \
+            -lvitaGL -lvitashark -lSceGxm_stub -lSceDisplay_stub -lSceCtrl_stub \
+            -lSceSysmodule_stub -lSceCommonDialog_stub -lSceTouch_stub -lSceMotion_stub \
+            -lSceAppMgr_stub -lSceShaccCg_stub -lmd3d -lm -lSceKernelDmacMgr_stub -lSceKernelThreadMgr_stub -lSceProcessmgr_stub
+          ls -l gl_probe.elf
+      - name: Check ELF
+        run: arm-vita-eabi-readelf -h gl_probe.elf | head -12
