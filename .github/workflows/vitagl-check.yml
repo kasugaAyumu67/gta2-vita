@@ -1,0 +1,30 @@
+name: vitagl-check
+
+# Feasibility: which GL/GLES2 entry points the Vita SDK's vitaGL headers declare.
+# Names are the ones a GLES2 renderer glue uses; no third-party code involved.
+on:
+  push:
+    paths:
+      - ".github/workflows/vitagl-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    container:
+      image: vitasdk/vitasdk:latest
+    steps:
+      - name: List vitaGL headers and check GL names
+        run: |
+          INC="$VITASDK/arm-vita-eabi/include"
+          echo "vitaGL headers:"; ls "$INC" | grep -i "gl" || true
+          ls "$VITASDK/arm-vita-eabi/lib" | grep -i "vitagl\|vitashark" || true
+          NAMES="glDisable glDeleteShader glUniform4f glTexParameteri glBindTexture glGetUniformLocation glGetError glClearColor glVertexAttribPointer glUseProgram glUniform1i glEnableVertexAttribArray glEnable glDeleteTextures glDeleteProgram glClear glBindAttribLocation glAttachShader glActiveTexture glViewport glTexImage2D glShaderSource glScissor glPixelStorei glLinkProgram glGetShaderiv glGetShaderInfoLog glGetProgramiv glGetProgramInfoLog glGenTextures glCreateShader glCreateProgram glCompileShader glGetAttribLocation glBufferData glGenBuffers glBindBuffer glDrawArrays glBlendFunc glDepthMask"
+          HDRS=$(find "$INC" -name "*.h" | xargs grep -l -i "vitagl\|GL/gl" 2>/dev/null)
+          echo "gl headers: $(echo $HDRS | wc -w)"
+          for n in $NAMES; do
+            if grep -qrw "$n" $HDRS 2>/dev/null; then echo "HAS  $n"; else echo "MISS $n"; fi
+          done
