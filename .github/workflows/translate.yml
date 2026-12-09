@@ -34,7 +34,7 @@ jobs:
       - name: Install tools
         run: |
           sudo apt-get update -y
-          sudo apt-get install -y unshield python3-capstone python3-pefile
+          sudo apt-get install -y unshield unzip file python3-capstone python3-pefile
 
       - name: Download installer
         run: |
@@ -42,21 +42,33 @@ jobs:
           curl -fL --retry 3 -o "$GITHUB_WORKSPACE/port/work/download/GTA2.exe" "$GTA2_DATA_URL"
           F="$GITHUB_WORKSPACE/port/work/download/GTA2.exe"
           size=$(stat -c%s "$F")
-          echo "downloaded $size bytes"
-          if [ "$size" -lt 300000000 ]; then
-            echo "::error::Downloaded $size bytes, expected about 360 MB. GTA2_DATA_URL must be a direct download link to the GTA2.exe installer, not a web page or a share/preview link. Type: $(file -b "$F" | cut -c1-80)"
+          type=$(file -b "$F")
+          echo "downloaded $size bytes: ${type:0:60}"
+          if [ "$size" -lt 1000000 ]; then
+            echo "::error::Downloaded only $size bytes. GTA2_DATA_URL must be a direct download link (installer GTA2.exe, or a .zip of an installed GTA 2 folder), not a web page or a preview link."
             exit 1
           fi
 
-      # setup_build checks that this is the supported installer (exit 3 otherwise)
+      # setup_build checks that this is the supported build (exit 3 otherwise).
+      # Accepts the freeware installer GTA2.exe, or a .zip of an installed GTA 2 folder.
       - name: Extract game files
         run: |
           W="$GITHUB_WORKSPACE"
-          python3 "$W/port/tools/setup_build.py" extract \
-            --installer "$W/port/work/download/GTA2.exe" \
-            --unshield "$(command -v unshield)" \
-            --work "$W/port/work/extract_tmp" \
-            --game "$W/port/extract/game"
+          F="$W/port/work/download/GTA2.exe"
+          if file -b "$F" | grep -qi "zip"; then
+            mkdir -p "$W/port/work/folder"
+            unzip -q "$F" -d "$W/port/work/folder"
+            python3 "$W/port/tools/setup_build.py" extract \
+              --folder "$W/port/work/folder" \
+              --work "$W/port/work/extract_tmp" \
+              --game "$W/port/extract/game"
+          else
+            python3 "$W/port/tools/setup_build.py" extract \
+              --installer "$F" \
+              --unshield "$(command -v unshield)" \
+              --work "$W/port/work/extract_tmp" \
+              --game "$W/port/extract/game"
+          fi
 
       # Absolute paths on purpose: the lifter runs each step with the toolkit as its working directory.
       - name: Lift gta2.exe to C
