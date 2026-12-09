@@ -1,5 +1,7 @@
 /* GLES2 probe on vitaGL: shader program + one triangle. Our code, written for this repo.
  * CI only compiles and links it (see .github/workflows/vitagl-check.yml). */
+#include <stdint.h>
+#include <stddef.h>
 #include <GLES2/gl2.h>
 #include <psp2/kernel/processmgr.h>
 
