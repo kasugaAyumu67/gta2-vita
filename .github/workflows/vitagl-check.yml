@@ -6,6 +6,7 @@ on:
   push:
     paths:
       - ".github/workflows/vitagl-check.yml"
+      - "vita/gl_probe/**"
   workflow_dispatch:
 
 permissions:
