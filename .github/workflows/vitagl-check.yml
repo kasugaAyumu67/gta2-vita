@@ -51,7 +51,7 @@ jobs:
           arm-vita-eabi-gcc -std=gnu11 -O2 -Wall -Wno-unused-function "$SRC" -o gl_probe.elf \
             -lvitaGL -lvitashark -lSceGxm_stub -lSceDisplay_stub -lSceCtrl_stub \
             -lSceSysmodule_stub -lSceCommonDialog_stub -lSceTouch_stub -lSceMotion_stub \
-            -lSceAppMgr_stub -lSceShaccCg_stub -lm -lSceKernelDmacMgr_stub -lSceKernelThreadMgr_stub -lSceProcessmgr_stub
+            -lSceAppMgr_stub -lSceShaccCg_stub -lm -lSceKernelDmacMgr_stub -lSceKernelThreadMgr_stub -lSceProcessmgr_stub -lstdc++
           ls -l gl_probe.elf
       - name: Check ELF
         run: arm-vita-eabi-readelf -h gl_probe.elf | head -12
