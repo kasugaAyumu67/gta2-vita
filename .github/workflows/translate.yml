@@ -125,6 +125,10 @@ jobs:
             arm-vita-eabi-gcc -std=gnu11 -w -fsyntax-only $INC "$f" >> compile.log 2>&1
             echo "$(basename "$f") rc=$?" >> compile.log
           done
+          echo "compiler: $(command -v arm-vita-eabi-gcc)"
+          echo "----- compile.log -----"
+          cat compile.log | cut -c1-300 | head -80
+          echo "----- end -----"
           echo "files: $(grep -c ' rc=' compile.log)  ok: $(grep -c ' rc=0' compile.log)"
           echo "error lines: $(grep -c 'error' compile.log)"
 
