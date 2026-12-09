@@ -1,8 +1,7 @@
 /* GLES2 probe on vitaGL: shader program + one triangle. Our code, written for this repo.
  * CI only compiles and links it (see .github/workflows/vitagl-check.yml). */
-#include <stdint.h>
-#include <stddef.h>
-#include <GLES2/gl2.h>
+#include <GL/gl.h>
+#include <GL/glext.h>
 #include <psp2/kernel/processmgr.h>
 
 /* vitaGL's own entry points. vitaGL.h is not included: it brings its own GL types, which clash with GLES2. */
@@ -14,8 +13,7 @@ static const char *VS =
     "attribute vec2 aPos;\n"
     "void main() { gl_Position = vec4(aPos, 0.0, 1.0); }\n";
 static const char *FS =
-    "precision mediump float;\n"
-    "uniform vec4 uTint;\n"
+    "    "uniform vec4 uTint;\n"
     "void main() { gl_FragColor = uTint; }\n";
 
 static GLuint build(GLenum type, const char *src)
