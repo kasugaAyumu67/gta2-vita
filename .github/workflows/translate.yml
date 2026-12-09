@@ -159,6 +159,9 @@ jobs:
             echo "${f#$W/port/src/} | ${r:-ok}" >> port-check.log
           done
           echo "files: $(wc -l < port-check.log)  ok: $(grep -c '| ok$' port-check.log)"
+          echo "----- port-check.log -----"
+          cat port-check.log
+          echo "----- end -----"
 
       - uses: actions/upload-artifact@v4
         with:
