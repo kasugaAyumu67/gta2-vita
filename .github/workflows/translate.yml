@@ -40,7 +40,13 @@ jobs:
         run: |
           mkdir -p "$GITHUB_WORKSPACE/port/work/download"
           curl -fL --retry 3 -o "$GITHUB_WORKSPACE/port/work/download/GTA2.exe" "$GTA2_DATA_URL"
-          ls -l "$GITHUB_WORKSPACE/port/work/download/GTA2.exe"
+          F="$GITHUB_WORKSPACE/port/work/download/GTA2.exe"
+          size=$(stat -c%s "$F")
+          echo "downloaded $size bytes"
+          if [ "$size" -lt 300000000 ]; then
+            echo "::error::Downloaded $size bytes, expected about 360 MB. GTA2_DATA_URL must be a direct download link to the GTA2.exe installer, not a web page or a share/preview link. Type: $(file -b "$F" | cut -c1-80)"
+            exit 1
+          fi
 
       # setup_build checks that this is the supported installer (exit 3 otherwise)
       - name: Extract game files
