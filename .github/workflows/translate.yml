@@ -152,7 +152,10 @@ jobs:
       - name: Syntax-check port/src
         run: |
           W="$GITHUB_WORKSPACE"
-          INC="-I$W/port/src -I$W/winrecomp/templates/runtime -I$W/winrecomp/runtime/include -I$W/winrecomp/runtime/src"
+          # gta2_git.h is written by the port's CMake at build time (tools/git_id.cmake); same content here
+          mkdir -p "$W/port-gen"
+          printf '#define GTA2_GIT "%s"\n' "$(git -C "$W" rev-parse --short HEAD)" > "$W/port-gen/gta2_git.h"
+          INC="-I$W/port-gen -I$W/port/src -I$W/winrecomp/templates/runtime -I$W/winrecomp/runtime/include -I$W/winrecomp/runtime/src"
           : > port-check.log
           find "$W/port/src" -name "*.c" | sort | while read -r f; do
             r=$(arm-vita-eabi-gcc -std=gnu11 -w -fsyntax-only $INC "$f" 2>&1 | grep -m1 -E "error|fatal" | cut -c1-200)
