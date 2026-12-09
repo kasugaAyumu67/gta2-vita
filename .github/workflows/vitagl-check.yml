@@ -36,6 +36,14 @@ jobs:
       image: vitasdk/vitasdk:latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Diagnostic - SDK headers involved in the old GLES2 clash
+        run: |
+          INC="$VITASDK/arm-vita-eabi/include"
+          echo "== GLES2/gl2.h lines 55-80"; sed -n 55,80p "$INC/GLES2/gl2.h" || true
+          echo "== khrplatform typedefs"; grep -rn "int32_t\|uint32_t\|khronos_ssize_t" "$INC/KHR/khrplatform.h" | head -20 || true
+          echo "== vitaGL.h includes"; grep -n "#include" "$INC/vitaGL.h" | head -10 || true
+          echo "== who defines GL types"; grep -rln "typedef.*GLsizeiptr" "$INC" | head -5 || true
       - name: Compile and link
         run: |
           SRC=vita/gl_probe/main.c
