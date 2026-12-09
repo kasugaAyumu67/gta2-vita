@@ -38,6 +38,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Diagnostic - where are the NEON helpers that libvitaGL needs
+        run: |
+          L="$VITASDK/arm-vita-eabi/lib"
+          ls -l "$L/libvitaGL.a" "$L/libvitashark.a" || true
+          for sym in matmul4_neon normalize3_neon sincosf_c; do
+            echo "== $sym"; for a in "$L"/*.a "$VITASDK"/arm-vita-eabi/lib/*.a; do arm-vita-eabi-nm -A "$a" 2>/dev/null | grep -w " [TDBRtdbr] $sym" | head -2; done | sort -u | head -4
+          done
+          echo "== libvitaGL members with matrices"; arm-vita-eabi-ar -t "$L/libvitaGL.a" | head -40
+          echo "== vdpm/vitaGL pkg info"; ls "$VITASDK/share" 2>/dev/null | head -20 || true
+
       - name: Diagnostic - SDK headers involved in the old GLES2 clash
         run: |
           INC="$VITASDK/arm-vita-eabi/include"
