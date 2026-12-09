@@ -1,0 +1,80 @@
+name: translate
+
+# Phase 2: lift the player's GTA2.exe to C in CI. The installer comes from the GTA2_DATA_URL secret;
+# nothing from the game is committed or uploaded.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "port/**"
+      - "winrecomp/**"
+      - ".github/workflows/translate.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  lift:
+    name: Lift GTA2.exe to C
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      GTA2_DATA_URL: ${{ secrets.GTA2_DATA_URL }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check secret
+        run: |
+          if [ -z "$GTA2_DATA_URL" ]; then
+            echo "::error::Secret GTA2_DATA_URL is missing (Settings > Secrets and variables > Actions)"
+            exit 1
+          fi
+
+      - name: Install tools
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y unshield python3-capstone python3-pefile
+
+      - name: Download installer
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/port/work/download"
+          curl -fL --retry 3 -o "$GITHUB_WORKSPACE/port/work/download/GTA2.exe" "$GTA2_DATA_URL"
+          ls -l "$GITHUB_WORKSPACE/port/work/download/GTA2.exe"
+
+      # setup_build checks that this is the supported installer (exit 3 otherwise)
+      - name: Extract game files
+        run: |
+          W="$GITHUB_WORKSPACE"
+          python3 "$W/port/tools/setup_build.py" extract \
+            --installer "$W/port/work/download/GTA2.exe" \
+            --unshield "$(command -v unshield)" \
+            --work "$W/port/work/extract_tmp" \
+            --game "$W/port/extract/game"
+
+      # Absolute paths on purpose: the lifter runs each step with the toolkit as its working directory.
+      - name: Lift gta2.exe to C
+        run: |
+          W="$GITHUB_WORKSPACE"
+          python3 "$W/port/tools/setup_build.py" lift \
+            --game "$W/port/extract/game" \
+            --toolkit "$W/winrecomp" \
+            --config "$W/port/config" \
+            --work "$W/port/work/lift" \
+            --module gta2
+
+      - name: Check generated C
+        run: |
+          SRC="$GITHUB_WORKSPACE/port/work/lift/gen/gta2/src"
+          n=$(ls "$SRC"/*.c 2>/dev/null | wc -l)
+          echo "generated .c files: $n"
+          test "$n" -gt 0
+          du -sh "$SRC"
+
+      - name: Upload generated C
+        uses: actions/upload-artifact@v4
+        with:
+          name: gta2-generated-c
+          path: port/work/lift/gen/gta2/src
+          retention-days: 3
+          if-no-files-found: error

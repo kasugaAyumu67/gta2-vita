@@ -3,3 +3,7 @@ build/
 *.self
 *.velf
 *.elf
+port/work/
+port/extract/
+port/gen/
+port/analysis/
