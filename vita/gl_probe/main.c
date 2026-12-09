@@ -7,7 +7,8 @@ static const char *VS =
     "attribute vec2 aPos;\n"
     "void main() { gl_Position = vec4(aPos, 0.0, 1.0); }\n";
 static const char *FS =
-    "    "uniform vec4 uTint;\n"
+    "precision mediump float;\n"
+    "uniform vec4 uTint;\n"
     "void main() { gl_FragColor = uTint; }\n";
 
 static GLuint build(GLenum type, const char *src)
