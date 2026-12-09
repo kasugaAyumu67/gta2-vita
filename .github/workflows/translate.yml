@@ -137,3 +137,31 @@ jobs:
           name: gta2-compile-log
           path: compile.log
           if-no-files-found: error
+
+  # Syntax check of the port's own sources for Vita. Renderer and platform files that use Vulkan or SDL will
+  # fail here; the list shows what the Vita renderer and input must replace.
+  port-check:
+    name: Syntax-check port sources for Vita
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    container:
+      image: vitasdk/vitasdk:latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Syntax-check port/src
+        run: |
+          W="$GITHUB_WORKSPACE"
+          INC="-I$W/port/src -I$W/winrecomp/templates/runtime -I$W/winrecomp/runtime/include -I$W/winrecomp/runtime/src"
+          : > port-check.log
+          find "$W/port/src" -name "*.c" | sort | while read -r f; do
+            r=$(arm-vita-eabi-gcc -std=gnu11 -w -fsyntax-only $INC "$f" 2>&1 | grep -m1 -E "error|fatal" | cut -c1-200)
+            echo "${f#$W/port/src/} | ${r:-ok}" >> port-check.log
+          done
+          echo "files: $(wc -l < port-check.log)  ok: $(grep -c '| ok$' port-check.log)"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: port-check-log
+          path: port-check.log
+          if-no-files-found: error
