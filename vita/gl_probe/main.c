@@ -1,8 +1,12 @@
 /* GLES2 probe on vitaGL: shader program + one triangle. Our code, written for this repo.
  * CI only compiles and links it (see .github/workflows/vitagl-check.yml). */
-#include <vitaGL.h>
 #include <GLES2/gl2.h>
 #include <psp2/kernel/processmgr.h>
+
+/* vitaGL's own entry points. vitaGL.h is not included: it brings its own GL types, which clash with GLES2. */
+void vglInit(int legacy_pool_size);
+void vglWaitVblankStart(unsigned char enable);
+void vglSwapBuffers(unsigned char has_vblank);
 
 static const char *VS =
     "attribute vec2 aPos;\n"
