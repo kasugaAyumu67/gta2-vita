@@ -279,6 +279,20 @@ void *SDL_GetPointerProperty(SDL_PropertiesID props, const char *name, void *def
 
 #define DATA_DIR "ux0:data/GTA2VITA/"
 
+/* UTC broken-down time -> Unix seconds (days_from_civil; newlib on the Vita has no timegm) */
+static time_t utc_to_unix(int year, int mon, int day, int hour, int min, int sec)
+{
+    long long y = year;
+    if (mon <= 2)
+        y -= 1;
+    long long era = (y >= 0 ? y : y - 399) / 400;
+    long long yoe = y - era * 400;
+    long long doy = (153 * (mon > 2 ? mon - 3 : mon + 9) + 2) / 5 + day - 1;
+    long long doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    long long days = era * 146097 + doe - 719468;
+    return (time_t)(days * 86400 + hour * 3600 + min * 60 + sec);
+}
+
 bool SDL_GetPathInfo(const char *path, SDL_PathInfo *info)
 {
     SceIoStat st;
@@ -294,15 +308,8 @@ bool SDL_GetPathInfo(const char *path, SDL_PathInfo *info)
     info->size = (Uint64)st.st_size;
 
     /* SceDateTime -> Unix seconds, UTC */
-    struct tm tm;
-    memset(&tm, 0, sizeof tm);
-    tm.tm_year = st.st_mtime.year - 1900;
-    tm.tm_mon = st.st_mtime.month - 1;
-    tm.tm_mday = st.st_mtime.day;
-    tm.tm_hour = st.st_mtime.hour;
-    tm.tm_min = st.st_mtime.minute;
-    tm.tm_sec = st.st_mtime.second;
-    info->modify_time = (SDL_Time)timegm(&tm);
+    info->modify_time = (SDL_Time)utc_to_unix(st.st_mtime.year, st.st_mtime.month, st.st_mtime.day,
+                                              st.st_mtime.hour, st.st_mtime.minute, st.st_mtime.second);
     info->create_time = info->modify_time;
     info->access_time = info->modify_time;
     return true;
