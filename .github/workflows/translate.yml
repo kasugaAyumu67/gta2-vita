@@ -87,8 +87,14 @@ jobs:
           echo "build exit code: $(cat "$W/port/work/state/build.rc" 2>/dev/null || echo unknown)"
           echo "compile errors: $(grep -c ' error' "$W/port/work/state/build.log" 2>/dev/null || echo 0)"
           echo "warnings: $(grep -c 'warning:' "$W/port/work/state/build.log" 2>/dev/null || echo 0)"
-          # the first lines of each compiler error, cut short: the compiler's own message, not the game's code
-          grep -E ' error' "$W/port/work/state/build.log" 2>/dev/null | cut -c1-220 | head -40 || true
+          # unresolved symbols: names only (no code), grouped
+          grep -oE "undefined reference to \`[^']+'" "$W/port/work/state/build.log" 2>/dev/null \
+            | sed "s/undefined reference to \`//; s/'$//" | sort -u > "$W/port/work/state/undef.txt" || true
+          echo "unresolved symbols: $(wc -l < "$W/port/work/state/undef.txt")"
+          echo "  sub_* (lifted game functions): $(grep -c '^sub_' "$W/port/work/state/undef.txt" || true)"
+          echo "  other: $(grep -vc '^sub_' "$W/port/work/state/undef.txt" || true)"
+          grep -v '^sub_' "$W/port/work/state/undef.txt" | head -60 || true
+          test "$(cat "$W/port/work/state/build.rc" 2>/dev/null || echo 1)" -eq 0 || { echo "::error::build failed (see the counts above)"; exit 1; }
 
       - name: Check the VPK (size only), then remove game output
         if: always()
