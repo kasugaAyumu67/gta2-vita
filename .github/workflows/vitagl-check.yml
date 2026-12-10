@@ -55,7 +55,14 @@ jobs:
           echo "== khrplatform typedefs"; grep -rn "int32_t\|uint32_t\|khronos_ssize_t" "$INC/KHR/khrplatform.h" | head -20 || true
           echo "== vitaGL.h includes"; grep -n "#include" "$INC/vitaGL.h" | head -10 || true
           echo "== who defines GL types"; grep -rln "typedef.*GLsizeiptr" "$INC" | head -5 || true
-      # The SDK's libvitaGL.a (Nov 2025 build) is missing NEON helpers it references, so build vitaGL from source.
+      # vitaGL's math_utils.h needs math-neon (math_neon.h); it is a separate VitaSDK package.
+      - name: Install math-neon package
+        run: |
+          echo "before: $(find "$VITASDK" -name 'math_neon*' 2>/dev/null | head -3)"
+          vdpm math-neon 2>&1 | tail -5 || vdpm install math-neon 2>&1 | tail -5 || true
+          echo "after: $(find "$VITASDK" -name 'math_neon*' 2>/dev/null | head -5)"
+
+      # Build vitaGL from source (the SDK's libvitaGL.a was built against the same missing helpers).
       - name: Build vitaGL from source
         run: |
           W="$GITHUB_WORKSPACE"
