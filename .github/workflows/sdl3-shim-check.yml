@@ -1,0 +1,35 @@
+name: sdl3-shim-check
+
+# Compiles the phase-1 SDL3 subset for the Vita (vita/sdl3) with the VitaSDK compiler.
+on:
+  push:
+    paths:
+      - ".github/workflows/sdl3-shim-check.yml"
+      - "vita/sdl3/**"
+  workflow_dispatch:
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    container: vitasdk/vitasdk:latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compile sdl3_vita.c for ARMv7 (Vita)
+        run: |
+          set -o pipefail
+          arm-vita-eabi-gcc -std=gnu11 -Wall -Wextra -Wno-unused-parameter \
+            -I vita/sdl3/include -c vita/sdl3/src/sdl3_vita.c -o sdl3_vita.o 2>&1 | tee compile.log
+          arm-vita-eabi-gcc -std=gnu11 -fsyntax-only -Wall -I vita/sdl3/include \
+            -x c - <<'C' 2>&1 | tee -a compile.log
+          #include <SDL3/SDL.h>
+          #include <SDL3/SDL_main.h>
+          #include <SDL3/SDL_timer.h>
+          int main(void) { return (int)SDL_GetTicks(); }
+C
+          test -s sdl3_vita.o
+          echo "--- object"; arm-vita-eabi-readelf -h sdl3_vita.o | grep -E "Class|Machine"
+
+      - name: Show compile log
+        if: always()
+        run: cat compile.log || true
