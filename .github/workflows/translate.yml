@@ -87,6 +87,8 @@ jobs:
           echo "build exit code: $(cat "$W/port/work/state/build.rc" 2>/dev/null || echo unknown)"
           echo "compile errors: $(grep -c ' error' "$W/port/work/state/build.log" 2>/dev/null || echo 0)"
           echo "warnings: $(grep -c 'warning:' "$W/port/work/state/build.log" 2>/dev/null || echo 0)"
+          # the first lines of each compiler error, cut short: the compiler's own message, not the game's code
+          grep -E ' error' "$W/port/work/state/build.log" 2>/dev/null | cut -c1-220 | head -40 || true
 
       - name: Check the VPK (size only), then remove game output
         if: always()
@@ -97,4 +99,5 @@ jobs:
           else
             echo "VPK not built"
           fi
-          rm -rf "$W/port/work" "$W/port/extract" "$W/build"
+          # the container runs as root, so its files need sudo to remove
+          sudo rm -rf "$W/port/work" "$W/port/extract" "$W/build"
