@@ -16,6 +16,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Compile sdl3_vita.c and the include check for ARMv7 (Vita)
+        shell: bash
         run: |
           set -o pipefail
           arm-vita-eabi-gcc -std=gnu11 -Wall -Wextra -Wno-unused-parameter -I vita/sdl3/include \
