@@ -48,12 +48,14 @@ set(RT_SOURCES
     ${WR}/runtime/src/shaderpack/shader_pack.c
     ${WR}/runtime/src/shaderpack/zip_read.c
     ${WR}/runtime/src/shaderpack/third_party/miniz/miniz_tinfl.c)
+# the audio module of winrecomp (SDL audio) is replaced by audio/vita_audio_stub.c until phase 3 (sceAudioOut)
 
 add_library(gta2_port_vita STATIC
     ${PORT_SOURCES}
     ${RT_SOURCES}
     ${CMAKE_CURRENT_SOURCE_DIR}/sdl3/src/sdl3_vita.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/render/vita_render_stub.c)
+    ${CMAKE_CURRENT_SOURCE_DIR}/render/vita_render_stub.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/audio/vita_audio_stub.c)
 
 target_include_directories(gta2_port_vita PRIVATE
     ${CMAKE_BINARY_DIR}/gen

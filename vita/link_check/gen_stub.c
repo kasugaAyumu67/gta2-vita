@@ -13,3 +13,12 @@ int gta2_dispatch_init(void)
 {
     return 0;
 }
+
+/* binkw32 (the Bink decoder) is lifted the same way: its two entry points, stubbed for the link check only */
+#include "wr.h"
+int bink_dispatch_init(void) { return 0; }
+recomp_func_t bink_recomp_lookup(uint32_t va)
+{
+    (void)va;
+    return 0;
+}

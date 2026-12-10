@@ -5,6 +5,7 @@
  */
 #include "wr.h"
 #include "wr_vk_vita.h"
+#include "render/gta2_render.h"   /* the gta2_gfx type and g_gfx */
 #include <string.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -138,3 +139,19 @@ void wr_overlay_format(int mask, char *out, size_t cap)
         }
 }
 void wr_overlay_game_tick(void) {}
+
+/* ---- globals and functions the port reads from the renderer; Vita: no renderer state yet ---- */
+#include "post/wr_post.h"
+#include <unistd.h>
+gta2_gfx g_gfx;
+float g_port_quad_scale = 1.0f, g_port_quad_tint = 1.0f, g_port_quad_alpha = 1.0f;
+int wr_post_shader_params(WrPostShaderParam *out, int max, unsigned *gen)
+{
+    (void)out; (void)max; (void)gen;
+    return 0;
+}
+void wr_vk_surface_background(int bg) { (void)bg; }
+
+/* libc calls the Vita does not provide (the game restarts itself only on desktop) */
+int dup2(int oldfd, int newfd) { (void)oldfd; (void)newfd; return -1; }
+int execv(const char *path, char *const argv[]) { (void)path; (void)argv; return -1; }
