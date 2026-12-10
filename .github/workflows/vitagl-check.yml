@@ -77,9 +77,15 @@ jobs:
           W="$GITHUB_WORKSPACE"
           LIB=$(find "$W/vitagl-src" -name "libvitaGL.a" | head -1)
           LIBDIR=$(dirname "$LIB")
+          # find the SDK library that exports the shacccg extension calls (name differs between SDK versions)
+          EXT=$(for a in "$VITASDK"/arm-vita-eabi/lib/*.a; do
+                  if arm-vita-eabi-nm -A "$a" 2>/dev/null | grep -q " T sceShaccCgExtEnableExtensions"; then basename "$a" .a; fi
+                done | head -1)
+          echo "shacccg ext library: ${EXT:-none}"
+          EXTFLAG=""; [ -n "$EXT" ] && EXTFLAG="-l${EXT#lib}"
           arm-vita-eabi-gcc -std=gnu11 -O2 -Wall -Wno-unused-function \
             -I"$W/vitagl-src/source" vita/gl_probe/main.c -o gl_probe.elf \
-            -L"$LIBDIR" -lvitaGL -lvitashark -lmathneon -lSceShaccCgExt_stub -lSceGxm_stub -lSceDisplay_stub -lSceCtrl_stub \
+            -L"$LIBDIR" -lvitaGL -lvitashark -lmathneon $EXTFLAG -lSceGxm_stub -lSceDisplay_stub -lSceCtrl_stub \
             -lSceSysmodule_stub -lSceCommonDialog_stub -lSceTouch_stub -lSceMotion_stub \
             -lSceAppMgr_stub -lSceShaccCg_stub -lSceKernelDmacMgr_stub -lSceKernelThreadMgr_stub \
             -lSceProcessmgr_stub -lstdc++ -lm
