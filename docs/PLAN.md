@@ -1,5 +1,13 @@
 # GTA 2 on PS Vita - plan
 
+## Licence review (2026-12-09)
+
+The base stays winrecomp + the almost-drowned-rat port, both MIT. The gta2-native + gta2_re route was dropped:
+gta2_re has no licence file, and gta2-native contradicts itself (Apache-2.0 LICENSE vs. "educational" README).
+Neither project's code is in the repository. Details and the list of build-time components are in
+[CREDITS.md](../CREDITS.md). Before any release: check the licences of math-neon, taihen and libSceShaccCgExt, and
+publish the vitaGL source revision used (LGPL-3.0).
+
 ## Base (decided 2026-12-08)
 
 | Piece | Source | Why |
