@@ -61,6 +61,8 @@ jobs:
           echo "before: $(find "$VITASDK" -name 'math_neon*' 2>/dev/null | head -3)"
           vdpm math-neon 2>&1 | tail -5 || vdpm install math-neon 2>&1 | tail -5 || true
           echo "after: $(find "$VITASDK" -name 'math_neon*' 2>/dev/null | head -5)"
+          echo "== math_neon.h declarations"; grep -n "matmul4_neon\|sincosf_c\|normalize3_neon\|static inline\|extern" "$VITASDK/arm-vita-eabi/include/math_neon.h" | head -12 || true
+          echo "== any lib exporting them"; for a in "$VITASDK"/arm-vita-eabi/lib/*.a; do arm-vita-eabi-nm -A "$a" 2>/dev/null | grep -E " [TW] (matmul4_neon|sincosf_c|normalize3_neon)$" | head -2; done; echo "(end)"
 
       # Build vitaGL from source (the SDK's libvitaGL.a was built against the same missing helpers).
       - name: Build vitaGL from source
