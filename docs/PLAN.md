@@ -22,6 +22,18 @@ Key difference from the Android port: Android translates and compiles **on the d
 at run time, so the translation runs in CI (`GTA2.exe` comes from a secret URL, never from the repo), and the
 VPK ships the generated C already compiled.
 
+## Phase 1: done (2026-12-10)
+
+`libgta2_port_vita.a` builds in CI (`vita-port-lib`, VitaSDK, 0 errors, 23 warnings): the port (renderer excluded)
++ the portable winrecomp runtime + the SDL3 subset + a no-op renderer. Source: `vita/CMakeLists.txt`.
+
+What is still missing for an executable (phase 2 and 3), measured on the host with `nm -u` on the port objects:
+- **Game code**: `sub_*_gen`, `gta2_recomp_lookup`, `gta2_dispatch_init` (phase 2: the lifter's C, linked into the VPK).
+- **Input**: `sceCtrl` behind the SDL3 subset (no gamepads or keys yet; `wr_pad`, `wr_keys`).
+- **Audio**: `sceAudioOut` behind `wr_audio_*` (not built yet: the SDL audio file).
+- **Renderer**: vitaGL behind `gbh_*`, `gfx_*`, `sp_*` (the stub in `vita/render/` is a no-op).
+- **Runtime**: `wr_mem.c` on Vita (guest memory bias table, from phase 1 earlier) is in the library; `wr_run` needs a Vita entry.
+
 ## Phase 1 progress (2026-12-09)
 
 - **SDL3.** `vita/sdl3/` is a minimal SDL3 API for the Vita: 132 names the port uses, with SDL3's values.
