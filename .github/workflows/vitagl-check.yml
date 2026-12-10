@@ -79,7 +79,7 @@ jobs:
           LIBDIR=$(dirname "$LIB")
           arm-vita-eabi-gcc -std=gnu11 -O2 -Wall -Wno-unused-function \
             -I"$W/vitagl-src/source" vita/gl_probe/main.c -o gl_probe.elf \
-            -L"$LIBDIR" -lvitaGL -lvitashark -lSceGxm_stub -lSceDisplay_stub -lSceCtrl_stub \
+            -L"$LIBDIR" -lvitaGL -lvitashark -lmathneon -lSceShaccCgExt_stub -lSceGxm_stub -lSceDisplay_stub -lSceCtrl_stub \
             -lSceSysmodule_stub -lSceCommonDialog_stub -lSceTouch_stub -lSceMotion_stub \
             -lSceAppMgr_stub -lSceShaccCg_stub -lSceKernelDmacMgr_stub -lSceKernelThreadMgr_stub \
             -lSceProcessmgr_stub -lstdc++ -lm
