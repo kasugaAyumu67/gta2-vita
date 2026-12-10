@@ -22,6 +22,17 @@ Key difference from the Android port: Android translates and compiles **on the d
 at run time, so the translation runs in CI (`GTA2.exe` comes from a secret URL, never from the repo), and the
 VPK ships the generated C already compiled.
 
+## Phase 1 progress (2026-12-09)
+
+- **SDL3.** `vita/sdl3/` is a minimal SDL3 API for the Vita: 132 names the port uses, with SDL3's values.
+  Host check: every `port/src/**/*.c` compiles against it with **no SDL errors**. The implementation
+  (`vita/sdl3/src/sdl3_vita.c`) is not compiled yet: it needs the VitaSDK (CI).
+- **Vulkan (blocker).** 17 port files fail only on `vulkan/vulkan.h`. The renderer interface
+  (`port/src/render/gta2_render.h`) and `vk/wr_vk.h` use about 30 Vulkan types, and `gta2_options.c`,
+  `gta2_manual.c` and `gta2_shaders.c` include Vulkan headers too. Options: (A) make those headers
+  Vulkan-free under `#if defined(__vita__)` and write the vitaGL renderer behind them (a local patch to
+  vendored port code, listed in VENDORED.md); (B) a stub `vulkan/vulkan.h` (hack, no clean path to the renderer).
+
 ## Blockers
 
 1. **Renderer.** winrecomp only has a Vulkan backend (`runtime/src/vk`). Vita needs a vitaGL backend (GL ES 2 style).
