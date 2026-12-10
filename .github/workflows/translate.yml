@@ -1,24 +1,21 @@
 name: translate
 
-# Phase 2: lift the player's GTA2.exe to C in CI. The installer comes from the GTA2_DATA_URL secret;
-# nothing from the game is committed or uploaded.
+# Phase 2: lift the player's GTA2.exe to C, compile it for the Vita and link the VPK. All in ONE job, in this
+# repository's public CI: nothing from the game is uploaded as an artifact and game-derived output stays in files
+# that are deleted at the end. The step logs only counts and exit codes.
+# Manual only (workflow_dispatch): each run lifts and links the whole game (up to 3 hours).
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - "port/**"
-      - "winrecomp/**"
-      - ".github/workflows/translate.yml"
 
 permissions:
   contents: read
 
 jobs:
-  lift:
-    name: Lift GTA2.exe to C
+  vpk:
+    name: Lift, compile and link the VPK (no game output kept)
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 300
     env:
       GTA2_DATA_URL: ${{ secrets.GTA2_DATA_URL }}
     steps:
@@ -27,7 +24,7 @@ jobs:
       - name: Check secret
         run: |
           if [ -z "$GTA2_DATA_URL" ]; then
-            echo "::error::Secret GTA2_DATA_URL is missing (Settings > Secrets and variables > Actions)"
+            echo "::error::Secret GTA2_DATA_URL is missing"
             exit 1
           fi
 
@@ -39,135 +36,65 @@ jobs:
       - name: Download installer
         run: |
           mkdir -p "$GITHUB_WORKSPACE/port/work/download"
-          curl -fL --retry 3 -w 'final host: %{url_effective}\n' -o "$GITHUB_WORKSPACE/port/work/download/GTA2.exe" "$GTA2_DATA_URL"
+          curl -fL --retry 3 -o "$GITHUB_WORKSPACE/port/work/download/GTA2.exe" "$GTA2_DATA_URL"
           F="$GITHUB_WORKSPACE/port/work/download/GTA2.exe"
           size=$(stat -c%s "$F")
-          type=$(file -b "$F")
-          echo "downloaded $size bytes: ${type:0:60}"
+          echo "downloaded $size bytes"
           if [ "$size" -lt 1000000 ]; then
-            echo "page title: $(grep -o '<title>[^<]*' "$F" | head -1 | cut -c1-120)"
-            echo "::error::Downloaded only $size bytes. GTA2_DATA_URL must be a direct download link (installer GTA2.exe, or a .zip of an installed GTA 2 folder), not a web page or a preview link."
+            echo "::error::The download is not the game (only $size bytes). GTA2_DATA_URL must be a direct link."
             exit 1
           fi
 
-      # setup_build checks that this is the supported build (exit 3 otherwise).
-      # Accepts the freeware installer GTA2.exe, or a .zip of an installed GTA 2 folder.
+      # Output of the extraction and the lifter can name game functions: it goes to a file, never to the log.
       - name: Extract game files
         run: |
           W="$GITHUB_WORKSPACE"
           F="$W/port/work/download/GTA2.exe"
+          mkdir -p "$W/port/work/state"
           if file -b "$F" | grep -qi "zip"; then
             mkdir -p "$W/port/work/folder"
             unzip -q "$F" -d "$W/port/work/folder"
-            python3 "$W/port/tools/setup_build.py" extract \
-              --folder "$W/port/work/folder" \
-              --work "$W/port/work/extract_tmp" \
-              --game "$W/port/extract/game"
+            python3 "$W/port/tools/setup_build.py" extract --folder "$W/port/work/folder" \
+              --work "$W/port/work/extract_tmp" --game "$W/port/extract/game" > "$W/port/work/state/extract.log" 2>&1
           else
-            python3 "$W/port/tools/setup_build.py" extract \
-              --installer "$F" \
-              --unshield "$(command -v unshield)" \
-              --work "$W/port/work/extract_tmp" \
-              --game "$W/port/extract/game"
+            python3 "$W/port/tools/setup_build.py" extract --installer "$F" \
+              --unshield "$(command -v unshield)" --work "$W/port/work/extract_tmp" \
+              --game "$W/port/extract/game" > "$W/port/work/state/extract.log" 2>&1
           fi
+          echo "extract exit code: $?"
 
-      # Absolute paths on purpose: the lifter runs each step with the toolkit as its working directory.
       - name: Lift gta2.exe to C
         run: |
           W="$GITHUB_WORKSPACE"
           python3 "$W/port/tools/setup_build.py" lift \
-            --game "$W/port/extract/game" \
-            --toolkit "$W/winrecomp" \
-            --config "$W/port/config" \
-            --work "$W/port/work/lift" \
-            --module gta2
-
-      - name: Check generated C
-        run: |
-          SRC="$GITHUB_WORKSPACE/port/work/lift/gen/gta2/src"
-          n=$(ls "$SRC"/*.c 2>/dev/null | wc -l)
+            --game "$W/port/extract/game" --toolkit "$W/winrecomp" --config "$W/port/config" \
+            --work "$W/port/work/lift" --module gta2 > "$W/port/work/state/lift.log" 2>&1
+          rc=$?
+          echo "lift exit code: $rc"
+          n=$(ls "$W/port/work/lift/gen/gta2/src"/*.c 2>/dev/null | wc -l)
           echo "generated .c files: $n"
-          test "$n" -gt 0
-          du -sh "$SRC"
+          test "$rc" -eq 0 && test "$n" -gt 0
 
-      - name: Upload generated C
-        uses: actions/upload-artifact@v4
-        with:
-          name: gta2-generated-c
-          path: port/work/lift/gen/gta2/src
-          retention-days: 3
-          if-no-files-found: error
-
-  # Syntax check of the lifted C for the Vita (ARMv7). Parse only, no link; -k style: every file is tried,
-  # and the log lists all errors. The link comes after the renderer and input are in place.
-  compile:
-    name: Compile lifted C for Vita (syntax)
-    needs: lift
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    container:
-      image: vitasdk/vitasdk:latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: gta2-generated-c
-          path: port/work/lift/gen/gta2/src
-
-      - name: Syntax-check each file
+      # Build inside the VitaSDK image, mounted from the workspace. Only counts are printed.
+      - name: Build the VPK
         run: |
           W="$GITHUB_WORKSPACE"
-          GEN="$W/port/work/lift/gen/gta2/src"
-          INC="-I$GEN -I$W/winrecomp/templates/runtime -I$W/winrecomp/runtime/include -I$W/winrecomp/runtime/src -I$W/port/src"
-          : > compile.log
-          for f in "$GEN"/*.c; do
-            arm-vita-eabi-gcc -std=gnu11 -w -fsyntax-only $INC "$f" >> compile.log 2>&1
-            echo "$(basename "$f") rc=$?" >> compile.log
-          done
-          echo "compiler: $(command -v arm-vita-eabi-gcc)"
-          echo "----- compile.log -----"
-          cat compile.log | cut -c1-300 | head -80
-          echo "----- end -----"
-          echo "files: $(grep -c ' rc=' compile.log)  ok: $(grep -c ' rc=0' compile.log)"
-          echo "error lines: $(grep -c 'error' compile.log)"
+          docker run --rm -v "$W:/src" -w /src vitasdk/vitasdk:latest bash -c '
+            cmake -S vita -B /src/build -DGTA2_GEN_DIR=/src/port/work/lift/gen/gta2/src \
+              -DCMAKE_TOOLCHAIN_FILE=$VITASDK/share/vita.toolchain.cmake > /src/port/work/state/configure.log 2>&1 &&
+            cmake --build /src/build -j"$(nproc)" -- -k > /src/port/work/state/build.log 2>&1
+            echo $? > /src/port/work/state/build.rc'
+          echo "build exit code: $(cat "$W/port/work/state/build.rc" 2>/dev/null || echo unknown)"
+          echo "compile errors: $(grep -c ' error' "$W/port/work/state/build.log" 2>/dev/null || echo 0)"
+          echo "warnings: $(grep -c 'warning:' "$W/port/work/state/build.log" 2>/dev/null || echo 0)"
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: gta2-compile-log
-          path: compile.log
-          if-no-files-found: error
-
-  # Syntax check of the port's own sources for Vita. Renderer and platform files that use Vulkan or SDL will
-  # fail here; the list shows what the Vita renderer and input must replace.
-  port-check:
-    name: Syntax-check port sources for Vita
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    container:
-      image: vitasdk/vitasdk:latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Syntax-check port/src
+      - name: Check the VPK (size only), then remove game output
+        if: always()
         run: |
           W="$GITHUB_WORKSPACE"
-          # gta2_git.h is written by the port's CMake at build time (tools/git_id.cmake); same content here
-          mkdir -p "$W/port-gen"
-          printf '#define GTA2_GIT "%s"\n' "$(git -C "$W" rev-parse --short HEAD)" > "$W/port-gen/gta2_git.h"
-          INC="-I$W/port-gen -I$W/port/src -I$W/winrecomp/templates/runtime -I$W/winrecomp/runtime/include -I$W/winrecomp/runtime/src"
-          : > port-check.log
-          find "$W/port/src" -name "*.c" | sort | while read -r f; do
-            r=$(arm-vita-eabi-gcc -std=gnu11 -w -fsyntax-only $INC "$f" 2>&1 | grep -m1 -E "error|fatal" | cut -c1-200)
-            echo "${f#$W/port/src/} | ${r:-ok}" >> port-check.log
-          done
-          echo "files: $(wc -l < port-check.log)  ok: $(grep -c '| ok$' port-check.log)"
-          echo "----- port-check.log -----"
-          cat port-check.log
-          echo "----- end -----"
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: port-check-log
-          path: port-check.log
-          if-no-files-found: error
+          if [ -f "$W/build/gta2_vita.vpk" ]; then
+            echo "VPK built: $(stat -c%s "$W/build/gta2_vita.vpk") bytes (not uploaded)"
+          else
+            echo "VPK not built"
+          fi
+          rm -rf "$W/port/work" "$W/port/extract" "$W/build"

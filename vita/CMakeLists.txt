@@ -74,3 +74,38 @@ target_include_directories(gta2_port_vita PRIVATE
 target_compile_definitions(gta2_port_vita PRIVATE _GNU_SOURCE)
 target_compile_options(gta2_port_vita PRIVATE -O2 -fwrapv -fno-strict-aliasing -Wall -Wno-unused-parameter)
 set_target_properties(gta2_port_vita PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
+
+# Phase 2: the executable. Needs the lifted game code (GTA2_GEN_DIR = the lifter's gen/gta2/src). Without it only the
+# library above is built. The VPK contains the user's game code: CI never uploads it (see CREDITS.md).
+set(GTA2_GEN_DIR "" CACHE PATH "lifted C of gta2.exe (phase 2); empty = library only")
+if(GTA2_GEN_DIR)
+    include("$ENV{VITASDK}/share/vita.cmake")
+    file(GLOB GEN_SOURCES CONFIGURE_DEPENDS ${GTA2_GEN_DIR}/*.c)
+    if(NOT GEN_SOURCES)
+        message(FATAL_ERROR "No generated C in ${GTA2_GEN_DIR}")
+    endif()
+    add_library(gta2_gen OBJECT ${GEN_SOURCES})
+    target_include_directories(gta2_gen PRIVATE ${GTA2_GEN_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/include
+        ${WR}/templates/runtime ${WR}/runtime/include ${WR}/runtime/src ${PORT})
+    target_compile_options(gta2_gen PRIVATE -O2 -w -fwrapv -fno-strict-aliasing)
+    set_target_properties(gta2_gen PROPERTIES C_STANDARD 11)
+
+    add_executable(gta2_vita $<TARGET_OBJECTS:gta2_gen>)
+    target_link_libraries(gta2_vita gta2_port_vita
+        SceDisplay_stub SceCtrl_stub SceProcessmgr_stub SceKernelThreadMgr_stub
+        SceKernelModulemgr_stub SceSysmem_stub SceIofilemgr_stub SceRtc_stub
+        m pthread)
+
+    set(VITA_TITLEID "GTA200001")
+    set(VITA_VERSION "01.00")
+    vita_create_self(eboot.bin gta2_vita UNSAFE)
+    vita_create_vpk(gta2_vita.vpk ${VITA_TITLEID} eboot.bin
+        VERSION ${VITA_VERSION}
+        NAME "GTA 2"
+        FILE ${ROOT}/sce_sys/icon0.png sce_sys/icon0.png
+        FILE ${ROOT}/sce_sys/pic0.png sce_sys/pic0.png
+        FILE ${ROOT}/sce_sys/livearea/contents/bg0.png sce_sys/livearea/contents/bg0.png
+        FILE ${ROOT}/sce_sys/livearea/contents/frame1.png sce_sys/livearea/contents/frame1.png
+        FILE ${ROOT}/sce_sys/livearea/contents/template.xml sce_sys/livearea/contents/template.xml
+        FILE ${ROOT}/config/defaults.ini config/defaults.ini)
+endif()
