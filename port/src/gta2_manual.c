@@ -8,6 +8,8 @@
 #include "wr.h"
 #if !defined(__vita__)
 #include "vk/wr_vk.h"
+#else
+#include "wr_vk_vita.h"
 #endif
 #include "gta2_menu.h"
 #include "gta2_gameplay.h"

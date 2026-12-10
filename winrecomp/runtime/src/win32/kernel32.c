@@ -600,9 +600,14 @@ WR_HANDLER(k_Sleep)
 /* FILETIME: 100 ns units since 1601-01-01. */
 static uint64_t now_filetime(void)
 {
+#if defined(__vita__)
+    /* the Vita libc has no timespec_get: whole seconds from time(), in 100 ns units */
+    return ((uint64_t)time(NULL) + 11644473600ull) * 10000000ull;
+#else
     struct timespec ts;
     timespec_get(&ts, TIME_UTC);
     return ((uint64_t)ts.tv_sec + 11644473600ull) * 10000000ull + (uint64_t)ts.tv_nsec / 100u;
+#endif
 }
 
 WR_HANDLER(k_GetSystemTimeAsFileTime)

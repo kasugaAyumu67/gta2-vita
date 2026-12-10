@@ -4,8 +4,11 @@
  * Nothing is drawn: the vitaGL renderer (phase 3) replaces this file. MIT, see CREDITS.md.
  */
 #include "wr.h"
+#include "wr_vk_vita.h"
+#include <string.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 /* ---- gbh: the draw API the game and the port use ---- */
 void gbh_alpha_scale(float s) { (void)s; }
@@ -83,3 +86,55 @@ void gta2_register_video(void) {}
 void sp_set_param(const char *name, float value) { (void)name; (void)value; }
 void sp_set_preset(const char *path) { (void)path; }
 int sp_status(void) { return 0; }
+
+/* ---- performance overlay (winrecomp vk/wr_overlay.c draws it; the Vita build keeps the state and the text) ---- */
+static int g_perf_mask;
+
+void wr_overlay_set(int mask) { g_perf_mask = mask & WR_PERF_ALL; }
+int wr_overlay_get(void) { return g_perf_mask; }
+int wr_overlay_parse(const char *v)
+{
+    /* "fps+frametime", "all", "off" */
+    if (!v || !*v || !strcmp(v, "off"))
+        return 0;
+    if (!strcmp(v, "all"))
+        return WR_PERF_ALL;
+    int m = 0;
+    char buf[64];
+    strncpy(buf, v, sizeof buf - 1);
+    buf[sizeof buf - 1] = '\0';
+    for (char *t = strtok(buf, "+"); t; t = strtok(NULL, "+")) {
+        if (!strcmp(t, "fps"))
+            m |= WR_PERF_FPS;
+        else if (!strcmp(t, "frametime"))
+            m |= WR_PERF_FRAMETIME;
+        else if (!strcmp(t, "speed"))
+            m |= WR_PERF_SPEED;
+    }
+    return m;
+}
+void wr_overlay_format(int mask, char *out, size_t cap)
+{
+    if (!out || !cap)
+        return;
+    out[0] = '\0';
+    if (!mask) {
+        strncpy(out, "off", cap - 1);
+        out[cap - 1] = '\0';
+        return;
+    }
+    if ((mask & WR_PERF_ALL) == WR_PERF_ALL) {
+        strncpy(out, "all", cap - 1);
+        out[cap - 1] = '\0';
+        return;
+    }
+    const char *names[3] = {"fps", "frametime", "speed"};
+    const int bits[3] = {WR_PERF_FPS, WR_PERF_FRAMETIME, WR_PERF_SPEED};
+    for (int i = 0; i < 3; i++)
+        if (mask & bits[i]) {
+            if (out[0])
+                strncat(out, "+", cap - strlen(out) - 1);
+            strncat(out, names[i], cap - strlen(out) - 1);
+        }
+}
+void wr_overlay_game_tick(void) {}

@@ -6,8 +6,7 @@
 #if !defined(__vita__)
 #include "vk/wr_vk.h"
 #else
-/* Vita: the overlay's perf-mask values (the same as vk/wr_vk.h) */
-enum { WR_PERF_FPS = 1, WR_PERF_FRAMETIME = 2, WR_PERF_SPEED = 4, WR_PERF_ALL = 7 };
+#include "wr_vk_vita.h"   /* Vita: the performance overlay API (vk/wr_vk.h needs Vulkan) */
 #endif
 #include "platform/wr_platform.h"
 
