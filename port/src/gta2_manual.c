@@ -6,7 +6,9 @@
  * direct calls bind to it; wr_manual_register covers indirect calls.
  */
 #include "wr.h"
+#if !defined(__vita__)
 #include "vk/wr_vk.h"
+#endif
 #include "gta2_menu.h"
 #include "gta2_gameplay.h"
 #include "gta2_framerate.h"

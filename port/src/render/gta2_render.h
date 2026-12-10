@@ -7,7 +7,16 @@
 #define GTA2_RENDER_H
 
 #include "wr.h"
+#if defined(__vita__)
+/* Vita (phase 1): no Vulkan. The Vulkan renderer is not built; the vitaGL renderer (phase 3) provides these
+ * functions. The handles are opaque pointers here; nothing on the Vita dereferences them. */
+typedef struct wr_vk_target wr_vk_target;
+typedef struct VkCommandBuffer_T *VkCommandBuffer;
+typedef struct VkSampler_T *VkSampler;
+typedef struct VkDescriptorSet_T *VkDescriptorSet;
+#else
 #include "vk/wr_vk.h"
+#endif
 
 #include <stdio.h>
 

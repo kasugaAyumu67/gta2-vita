@@ -26,6 +26,9 @@
 #define PX 4   /* picture pixels per block: 1024 x 1024 */
 #define MAP_N 256
 
+#if defined(__vita__)
+typedef struct wr_vk_texture wr_vk_texture;   /* Vita (phase 1): opaque; the vitaGL renderer owns it */
+#endif
 static const char *(*g_prev_read_map)(const char *rel);
 static char g_gmp[256], g_sty[256];      /* guest-relative, as the game named them */
 static char g_built_gmp[256], g_built_sty[256];

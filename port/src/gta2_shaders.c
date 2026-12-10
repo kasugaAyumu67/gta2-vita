@@ -10,7 +10,14 @@
  */
 #include "gta2_shaders.h"
 #include "wr.h"
+#if defined(__vita__)
+/* Vita (phase 1): the slang pass is Vulkan-only; the Vita build has no shader pass */
+void sp_set_preset(const char *path);
+void sp_set_param(const char *name, float value);
+int sp_status(void);
+#else
 #include "post/shader_pass.h"
+#endif
 #include "post/wr_post.h"
 #include "shaderpack/shader_pack.h"
 
