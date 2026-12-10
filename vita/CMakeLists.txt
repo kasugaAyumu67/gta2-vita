@@ -96,6 +96,12 @@ if(GTA2_GEN_DIR)
         SceKernelModulemgr_stub SceSysmem_stub SceIofilemgr_stub SceRtc_stub
         m pthread)
 
+    # link check (no game code): list the unresolved symbols instead of failing on them
+    option(GTA2_LINK_WARN_UNRESOLVED "warn, do not fail, on unresolved symbols (link check)" OFF)
+    if(GTA2_LINK_WARN_UNRESOLVED)
+        target_link_options(gta2_vita PRIVATE -Wl,--warn-unresolved-symbols)
+    endif()
+
     set(VITA_TITLEID "GTA200001")
     set(VITA_VERSION "01.00")
     vita_create_self(eboot.bin gta2_vita UNSAFE)

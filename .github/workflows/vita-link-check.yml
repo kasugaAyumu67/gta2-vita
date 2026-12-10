@@ -1,0 +1,42 @@
+name: vita-link-check
+
+# Phase 2 link check WITHOUT game code: links the executable against a stub of the lifter's two entry points.
+# Prints which symbols are still missing, by group. Nothing from the game is involved.
+on:
+  push:
+    paths:
+      - ".github/workflows/vita-link-check.yml"
+      - "vita/**"
+      - "port/src/**"
+      - "winrecomp/runtime/**"
+  workflow_dispatch:
+
+jobs:
+  link:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure and link with unresolved symbols reported
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/src" -w /src vitasdk/vitasdk:latest bash -c '
+            cmake -S vita -B /src/build-link -DGTA2_GEN_DIR=/src/vita/link_check -DGTA2_LINK_WARN_UNRESOLVED=ON \
+              -DCMAKE_TOOLCHAIN_FILE=$VITASDK/share/vita.toolchain.cmake > /src/link.configure.log 2>&1 &&
+            cmake --build /src/build-link -j"$(nproc)" -- -k > /src/link.build.log 2>&1
+            echo $? > /src/link.rc'
+          echo "link exit code: $(cat link.rc)"
+          echo "compile errors: $(grep -c ' error' link.build.log || true)"
+          echo "--- undefined symbols by group (count) ---"
+          grep -oE "undefined reference to \`[^']+'" link.build.log | sed "s/undefined reference to \`//; s/'$//" | sort -u > undef.txt
+          echo "total: $(wc -l < undef.txt)"
+          echo "game (sub_*_gen): $(grep -c '^sub_' undef.txt || true)"
+          echo "SCE / system libraries: $(grep -cE '^(sce|SCE|_?sce)' undef.txt || true)"
+          echo "C library / other: $(grep -vcE '^(sub_|sce|SCE|_sce)' undef.txt || true)"
+          echo "--- first 60 non-game names ---"
+          grep -vE '^sub_' undef.txt | head -60
+          echo "--- VPK ---"
+          ls -la build-link/gta2_vita.vpk 2>/dev/null || echo "no VPK (expected while the game code is missing)"
+      - name: Show configure errors (counts only)
+        if: failure()
+        run: |
+          echo "configure errors: $(grep -c 'Error' link.configure.log 2>/dev/null || echo 0)"
