@@ -23,16 +23,24 @@ Everything not named below (`CMakeLists.txt`, `src/`, `config/`, `sce_sys/`, `vi
 
 ## Used at build time (not copied into the repository)
 
-| Component | Where it is used | Source | Licence | Notes |
+| Component | Where it is used | Source | Licence | Shipped in the VPK? |
 |---|---|---|---|---|
-| **vitaGL** | Renderer (phase 3); CI builds it from source (`vitagl-check.yml`) | https://github.com/Rinnegatamante/vitaGL | **LGPL-3.0** (`COPYING.LESSER`) | Any VPK that links vitaGL must comply with the LGPL: give the source of vitaGL and keep it relinkable. The CI build fetches the upstream source; a release must publish the vitaGL source revision it used |
-| **VitaSDK** (toolchain, `libvitashark`, `libmathneon`, stubs, `vdpm`) | CI compiler image `vitasdk/vitasdk:latest` | https://vitasdk.org | Each component under its own licence | Not shipped in the VPK; the toolchain stays in CI. Check each library's licence before shipping it |
-| **math-neon** (`libmathneon.a`) | Linked by vitaGL | VitaSDK package via `vdpm` | To confirm | Licence not yet read. Must be checked before any release |
-| **taihen stubs** (`-ltaihen_stub`) | Linked by vitaGL's libvitashark | VitaSDK | To confirm | Only stubs are linked; check before any release |
-| **libSceShaccCgExt** | Linked by vitaGL (shader compiler extension) | VitaSDK | To confirm | Detected automatically in CI |
-| **libshacccg.suprx** | Shader compiler module at run time | **the user's own Vita** | Not redistributed | Must be extracted from the user's own console; never bundled |
-| **CMake, Docker, GitHub Actions** | Build infrastructure | Their own licences | Not shipped | Not part of the VPK |
-| **Python lifter deps** (capstone, pefile, unshield) | CI lift step | PyPI and Debian | BSD-3-Clause, MIT, MIT | Run only in CI; not shipped |
+| **vitaGL** | Renderer (phase 3); CI builds it from source (`vitagl-check.yml`) | https://github.com/Rinnegatamante/vitaGL | **LGPL-3.0** (`COPYING.LESSER`) | Not yet. When linked: publish the vitaGL source revision used and keep the object files relinkable |
+| **math-neon** (`libmathneon.a`) | Linked by vitaGL (phase 3) | VitaSDK package via `vdpm`; source https://github.com/Rinnegatamante/math-neon | **MIT (expat)**, by Lachlan Tychsen-Smith (per the repo page) | Not yet; when linked, keep the MIT notice |
+| **vdpm** (installer for the VitaSDK packages) | CI image setup only | https://github.com/vitasdk/vdpm | **LGPL-2.1 or later** | No |
+| **taiHEN stubs** (`-ltaihen_stub`) | Import stub for libvitashark (phase 3) | taiHEN, https://github.com/yifanlu/taiHEN | **Not confirmed**: the releases page names no licence | Only an import table; no taiHEN code. Confirm before any release |
+| **libSceShaccCgExt** | Import stub for vitaGL's shader compiler (phase 3) | VitaSDK | Stub from the VitaSDK; not confirmed | Import table only |
+| **libvitashark** | vitaGL's shader backend | VitaSDK / vitaGL | To confirm | Not yet |
+| **VitaSDK** (compiler, headers, stubs) | CI container `vitasdk/vitasdk:latest` | https://vitasdk.org | Each component under its own licence | No: the toolchain stays in CI |
+| **libshacccg.suprx** | Shader compiler module at run time (phase 3) | **the user's own Vita** | Not redistributed | Never bundled |
+| **CMake, Docker, GitHub Actions** | Build infrastructure | Their own licences | Not shipped | No |
+| **Python lifter deps** (capstone, pefile, unshield) | CI lift step | PyPI and Debian | BSD-3-Clause, MIT, MIT | No |
+
+## Rule for the VPK (phase 2)
+
+The VPK that links the lifted code contains **the GTA 2 code of the user's own copy**. It must never be published,
+uploaded as an artifact or attached to a release in this repository. Only the link result is reported (pass or fail,
+and sizes), never the binary or the generated C. The `translate` workflow keeps game code out of logs and artifacts.
 
 ## Game data
 
