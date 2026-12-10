@@ -80,14 +80,19 @@ set_target_properties(gta2_port_vita PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRE
 # Phase 2: the executable. Needs the lifted game code (GTA2_GEN_DIR = the lifter's gen/gta2/src). Without it only the
 # library above is built. The VPK contains the user's game code: CI never uploads it (see CREDITS.md).
 set(GTA2_GEN_DIR "" CACHE PATH "lifted C of gta2.exe (phase 2); empty = library only")
+set(GTA2_BINK_GEN_DIR "" CACHE PATH "lifted C of binkw32.dll (phase 2, the Bink video decoder)")
 if(GTA2_GEN_DIR)
     include("$ENV{VITASDK}/share/vita.cmake")
     file(GLOB GEN_SOURCES CONFIGURE_DEPENDS ${GTA2_GEN_DIR}/*.c)
+    if(GTA2_BINK_GEN_DIR)
+        file(GLOB BINK_SOURCES CONFIGURE_DEPENDS ${GTA2_BINK_GEN_DIR}/*.c)
+        list(APPEND GEN_SOURCES ${BINK_SOURCES})
+    endif()
     if(NOT GEN_SOURCES)
         message(FATAL_ERROR "No generated C in ${GTA2_GEN_DIR}")
     endif()
     add_library(gta2_gen OBJECT ${GEN_SOURCES})
-    target_include_directories(gta2_gen PRIVATE ${GTA2_GEN_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/include
+    target_include_directories(gta2_gen PRIVATE ${GTA2_GEN_DIR} ${GTA2_BINK_GEN_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/include
         ${WR}/templates/runtime ${WR}/runtime/include ${WR}/runtime/src ${PORT})
     target_compile_options(gta2_gen PRIVATE -O2 -w -fwrapv -fno-strict-aliasing)
     set_target_properties(gta2_gen PROPERTIES C_STANDARD 11)

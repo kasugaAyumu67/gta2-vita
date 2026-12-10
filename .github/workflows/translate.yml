@@ -66,14 +66,16 @@ jobs:
       - name: Lift gta2.exe to C
         run: |
           W="$GITHUB_WORKSPACE"
+          # both modules: gta2.exe (the game) and binkw32.dll (its Bink video decoder)
           python3 "$W/port/tools/setup_build.py" lift \
             --game "$W/port/extract/game" --toolkit "$W/winrecomp" --config "$W/port/config" \
-            --work "$W/port/work/lift" --module gta2 > "$W/port/work/state/lift.log" 2>&1
+            --work "$W/port/work/lift" > "$W/port/work/state/lift.log" 2>&1
           rc=$?
           echo "lift exit code: $rc"
           n=$(ls "$W/port/work/lift/gen/gta2/src"/*.c 2>/dev/null | wc -l)
-          echo "generated .c files: $n"
-          test "$rc" -eq 0 && test "$n" -gt 0
+          b=$(ls "$W/port/work/lift/gen/bink/src"/*.c 2>/dev/null | wc -l)
+          echo "generated .c files: gta2 $n, bink $b"
+          test "$rc" -eq 0 && test "$n" -gt 0 && test "$b" -gt 0
 
       # Build inside the VitaSDK image, mounted from the workspace. Only counts are printed.
       - name: Build the VPK
@@ -81,6 +83,7 @@ jobs:
           W="$GITHUB_WORKSPACE"
           docker run --rm -v "$W:/src" -w /src vitasdk/vitasdk:latest bash -c '
             cmake -S vita -B /src/build -DGTA2_GEN_DIR=/src/port/work/lift/gen/gta2/src \
+              -DGTA2_BINK_GEN_DIR=/src/port/work/lift/gen/bink/src \
               -DCMAKE_TOOLCHAIN_FILE=$VITASDK/share/vita.toolchain.cmake > /src/port/work/state/configure.log 2>&1 &&
             cmake --build /src/build -j"$(nproc)" -- -k > /src/port/work/state/build.log 2>&1
             echo $? > /src/port/work/state/build.rc'
