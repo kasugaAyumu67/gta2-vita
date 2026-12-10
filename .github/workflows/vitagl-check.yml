@@ -55,13 +55,26 @@ jobs:
           echo "== khrplatform typedefs"; grep -rn "int32_t\|uint32_t\|khronos_ssize_t" "$INC/KHR/khrplatform.h" | head -20 || true
           echo "== vitaGL.h includes"; grep -n "#include" "$INC/vitaGL.h" | head -10 || true
           echo "== who defines GL types"; grep -rln "typedef.*GLsizeiptr" "$INC" | head -5 || true
+      # The SDK's libvitaGL.a (Nov 2025 build) is missing NEON helpers it references, so build vitaGL from source.
+      - name: Build vitaGL from source
+        run: |
+          W="$GITHUB_WORKSPACE"
+          git clone --depth 1 https://github.com/Rinnegatamante/vitaGL "$W/vitagl-src"
+          make -C "$W/vitagl-src" -j"$(nproc)" > vitagl-build.log 2>&1 || { tail -60 vitagl-build.log; exit 1; }
+          find "$W/vitagl-src" -name "libvitaGL*.a" -printf "%p\n"
+
       - name: Compile and link
         run: |
-          SRC=vita/gl_probe/main.c
-          arm-vita-eabi-gcc -std=gnu11 -O2 -Wall -Wno-unused-function "$SRC" -o gl_probe.elf \
-            -lvitaGL -lvitashark -lSceGxm_stub -lSceDisplay_stub -lSceCtrl_stub \
+          W="$GITHUB_WORKSPACE"
+          LIB=$(find "$W/vitagl-src" -name "libvitaGL.a" | head -1)
+          LIBDIR=$(dirname "$LIB")
+          arm-vita-eabi-gcc -std=gnu11 -O2 -Wall -Wno-unused-function \
+            -I"$W/vitagl-src/source" vita/gl_probe/main.c -o gl_probe.elf \
+            -L"$LIBDIR" -lvitaGL -lvitashark -lSceGxm_stub -lSceDisplay_stub -lSceCtrl_stub \
             -lSceSysmodule_stub -lSceCommonDialog_stub -lSceTouch_stub -lSceMotion_stub \
-            -lSceAppMgr_stub -lSceShaccCg_stub -lm -lSceKernelDmacMgr_stub -lSceKernelThreadMgr_stub -lSceProcessmgr_stub -lstdc++
+            -lSceAppMgr_stub -lSceShaccCg_stub -lSceKernelDmacMgr_stub -lSceKernelThreadMgr_stub \
+            -lSceProcessmgr_stub -lstdc++ -lm
           ls -l gl_probe.elf
+
       - name: Check ELF
         run: arm-vita-eabi-readelf -h gl_probe.elf | head -12
