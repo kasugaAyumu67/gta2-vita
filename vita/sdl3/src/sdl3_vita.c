@@ -12,6 +12,7 @@
 #include <SDL3/SDL.h>
 
 #include <errno.h>
+#include <stdarg.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -457,18 +458,143 @@ char **SDL_GlobDirectory(const char *path, const char *pattern, Uint32 flags, in
 /* ---- IO streams, images and audio files ---- */
 
 struct SDL_IOStream {
-    const Uint8 *mem;
+    const Uint8 *mem;   /* memory streams */
     size_t size;
+    size_t pos;
+    FILE *fp;           /* file streams */
 };
 
 SDL_IOStream *SDL_IOFromConstMem(const void *mem, size_t size)
 {
-    SDL_IOStream *io = malloc(sizeof *io);
+    SDL_IOStream *io = calloc(1, sizeof *io);
     if (!io)
         return NULL;
     io->mem = mem;
     io->size = size;
     return io;
+}
+
+SDL_IOStream *SDL_IOFromFile(const char *file, const char *mode)
+{
+    FILE *fp = fopen(file, mode);
+    if (!fp) {
+        fail("cannot open the file");
+        return NULL;
+    }
+    SDL_IOStream *io = calloc(1, sizeof *io);
+    if (!io) {
+        fclose(fp);
+        return NULL;
+    }
+    io->fp = fp;
+    return io;
+}
+
+bool SDL_CloseIO(SDL_IOStream *ctx)
+{
+    if (!ctx)
+        return false;
+    bool ok = !ctx->fp || fclose(ctx->fp) == 0;
+    free(ctx);
+    return ok;
+}
+
+Sint64 SDL_GetIOSize(SDL_IOStream *ctx)
+{
+    if (!ctx)
+        return -1;
+    if (ctx->fp) {
+        long cur = ftell(ctx->fp);
+        fseek(ctx->fp, 0, SEEK_END);
+        long end = ftell(ctx->fp);
+        fseek(ctx->fp, cur, SEEK_SET);
+        return end;
+    }
+    return (Sint64)ctx->size;
+}
+
+size_t SDL_ReadIO(SDL_IOStream *ctx, void *ptr, size_t size)
+{
+    if (!ctx)
+        return 0;
+    if (ctx->fp)
+        return fread(ptr, 1, size, ctx->fp);
+    size_t left = ctx->pos < ctx->size ? ctx->size - ctx->pos : 0;
+    size_t n = size < left ? size : left;
+    memcpy(ptr, ctx->mem + ctx->pos, n);
+    ctx->pos += n;
+    return n;
+}
+
+size_t SDL_WriteIO(SDL_IOStream *ctx, const void *ptr, size_t size)
+{
+    if (!ctx || !ctx->fp)
+        return 0;   /* memory streams are read-only */
+    return fwrite(ptr, 1, size, ctx->fp);
+}
+
+Sint64 SDL_SeekIO(SDL_IOStream *ctx, Sint64 offset, SDL_IOWhence whence)
+{
+    if (!ctx)
+        return -1;
+    if (ctx->fp) {
+        int w = whence == SDL_IO_SEEK_SET ? SEEK_SET : whence == SDL_IO_SEEK_CUR ? SEEK_CUR : SEEK_END;
+        if (fseek(ctx->fp, (long)offset, w) != 0)
+            return -1;
+        return ftell(ctx->fp);
+    }
+    Sint64 base = whence == SDL_IO_SEEK_SET ? 0 : whence == SDL_IO_SEEK_CUR ? (Sint64)ctx->pos : (Sint64)ctx->size;
+    Sint64 np = base + offset;
+    if (np < 0 || np > (Sint64)ctx->size)
+        return -1;
+    ctx->pos = (size_t)np;
+    return np;
+}
+
+size_t SDL_IOprintf(SDL_IOStream *ctx, const char *fmt, ...)
+{
+    if (!ctx || !ctx->fp)
+        return 0;
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vfprintf(ctx->fp, fmt, ap);
+    va_end(ap);
+    return n < 0 ? 0 : (size_t)n;
+}
+
+void *SDL_LoadFile(const char *file, size_t *datasize)
+{
+    FILE *fp = fopen(file, "rb");
+    if (!fp) {
+        fail("cannot open the file");
+        return NULL;
+    }
+    fseek(fp, 0, SEEK_END);
+    long n = ftell(fp);
+    fseek(fp, 0, SEEK_SET);
+    void *buf = n > 0 ? malloc((size_t)n) : NULL;
+    size_t got = buf ? fread(buf, 1, (size_t)n, fp) : 0;
+    fclose(fp);
+    if (!buf) {
+        fail("out of memory");
+        return NULL;
+    }
+    if (datasize)
+        *datasize = got;
+    return buf;
+}
+
+bool SDL_RemovePath(const char *path)
+{
+    return remove(path) == 0 ? true : fail("cannot remove the path");
+}
+
+bool SDL_ShowSimpleMessageBox(Uint32 flags, const char *title, const char *message, SDL_Window *window)
+{
+    (void)flags;
+    (void)window;
+    fprintf(stderr, "%s: %s\n", title ? title : "", message ? message : "");
+    return true;
 }
 
 SDL_Surface *SDL_LoadPNG(const char *file)
@@ -743,4 +869,284 @@ SDL_GamepadType SDL_GetGamepadTypeForID(SDL_JoystickID instance_id)
 {
     (void)instance_id;
     return SDL_GAMEPAD_TYPE_UNKNOWN;
+}
+
+/* ===== runtime-subset names (see SDL.h) ===== */
+
+int SDL_GetVersion(void)
+{
+    return 3 * 1000000 + 2 * 1000 + 0;   /* 3.2.0, see SDL_VERSIONNUM_* */
+}
+
+const char *SDL_GetPlatform(void)
+{
+    return "PlayStation Vita";
+}
+
+int SDL_GetSystemRAM(void)
+{
+    return 512;   /* MB */
+}
+
+int SDL_GetNumLogicalCPUCores(void)
+{
+    return 2;
+}
+
+bool SDL_Init(Uint32 flags)
+{
+    (void)flags;
+    return true;
+}
+
+bool SDL_InitSubSystem(Uint32 flags)
+{
+    (void)flags;
+    return true;
+}
+
+void SDL_Quit(void)
+{
+}
+
+bool SDL_SetHint(const char *name, const char *value)
+{
+    (void)name;
+    (void)value;
+    return true;
+}
+
+bool SDL_GetBooleanProperty(SDL_PropertiesID props, const char *name, bool def)
+{
+    pthread_mutex_lock(&g_props_mu);
+    PropSet *s = prop_set(props);
+    Prop *p = s ? prop_find(s, name, false) : NULL;
+    bool v = p ? p->num != 0 : def;
+    pthread_mutex_unlock(&g_props_mu);
+    return v;
+}
+
+bool SDL_CompareAndSwapAtomicInt(SDL_AtomicInt *a, int oldval, int newval)
+{
+    return __atomic_compare_exchange_n(&a->value, &oldval, newval, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+}
+
+bool SDL_SetCurrentThreadPriority(SDL_ThreadPriority priority)
+{
+    (void)priority;   /* the Vita schedules its own threads; priorities are not changed */
+    return true;
+}
+
+char *SDL_strdup(const char *s)
+{
+    size_t n = strlen(s) + 1;
+    char *d = malloc(n);
+    if (d)
+        memcpy(d, s, n);
+    return d;
+}
+
+size_t SDL_strlen(const char *s)
+{
+    return strlen(s);
+}
+
+int SDL_snprintf(char *dst, size_t maxlen, const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vsnprintf(dst, maxlen, fmt, ap);
+    va_end(ap);
+    return n;
+}
+
+char *SDL_strtok_r(char *s, const char *delim, char **saveptr)
+{
+    char *p = s ? s : *saveptr;
+    if (!p)
+        return NULL;
+    p += strspn(p, delim);
+    if (!*p) {
+        *saveptr = p;
+        return NULL;
+    }
+    char *end = p + strcspn(p, delim);
+    if (*end) {
+        *end = '\0';
+        *saveptr = end + 1;
+    } else {
+        *saveptr = end;
+    }
+    return p;
+}
+
+/* windows, cursor, displays: one fixed screen */
+
+SDL_Window *SDL_CreateWindow(const char *title, int w, int h, Uint32 flags)
+{
+    (void)title;
+    (void)w;
+    (void)h;
+    (void)flags;
+    return &g_window;
+}
+
+void SDL_DestroyWindow(SDL_Window *win)
+{
+    (void)win;
+}
+
+bool SDL_HideWindow(SDL_Window *win)
+{
+    return win != NULL;
+}
+
+bool SDL_RaiseWindow(SDL_Window *win)
+{
+    return win != NULL;
+}
+
+bool SDL_SetWindowTitle(SDL_Window *win, const char *title)
+{
+    (void)title;
+    return win != NULL;
+}
+
+bool SDL_ShowCursor(void)
+{
+    return true;
+}
+
+bool SDL_HideCursor(void)
+{
+    return true;
+}
+
+SDL_DisplayID SDL_GetPrimaryDisplay(void)
+{
+    return g_mode.displayID;
+}
+
+/* events: none yet */
+
+bool SDL_PollEvent(SDL_Event *event)
+{
+    (void)event;
+    return false;
+}
+
+void SDL_PumpEvents(void)
+{
+}
+
+/* keyboard names: no keyboard on the Vita (phase 1) */
+
+SDL_Keycode SDL_GetKeyFromScancode(SDL_Scancode scancode, SDL_Keymod modstate, bool key_event)
+{
+    (void)modstate;
+    (void)key_event;
+    return (SDL_Keycode)scancode;
+}
+
+const char *SDL_GetScancodeName(SDL_Scancode scancode)
+{
+    (void)scancode;
+    return "";
+}
+
+SDL_Scancode SDL_GetScancodeFromName(const char *name)
+{
+    (void)name;
+    return SDL_SCANCODE_UNKNOWN;
+}
+
+/* gamepads and haptics: none yet (phase 3 maps sceCtrl) */
+
+SDL_Gamepad *SDL_OpenGamepad(SDL_JoystickID instance_id)
+{
+    (void)instance_id;
+    return NULL;
+}
+
+void SDL_CloseGamepad(SDL_Gamepad *gamepad)
+{
+    (void)gamepad;
+}
+
+Uint8 SDL_GetGamepadButton(SDL_Gamepad *gamepad, SDL_GamepadButton button)
+{
+    (void)gamepad;
+    (void)button;
+    return 0;
+}
+
+SDL_JoystickID SDL_GetGamepadID(SDL_Gamepad *gamepad)
+{
+    (void)gamepad;
+    return 0;
+}
+
+const char *SDL_GetGamepadName(SDL_Gamepad *gamepad)
+{
+    (void)gamepad;
+    return "PS Vita";
+}
+
+SDL_PropertiesID SDL_GetGamepadProperties(SDL_Gamepad *gamepad)
+{
+    (void)gamepad;
+    return 0;
+}
+
+int SDL_GetGamepadConnectionState(SDL_Gamepad *gamepad)
+{
+    (void)gamepad;
+    return 0;
+}
+
+bool SDL_RumbleGamepad(SDL_Gamepad *gamepad, Uint16 low, Uint16 high, Uint32 duration_ms)
+{
+    (void)gamepad;
+    (void)low;
+    (void)high;
+    (void)duration_ms;
+    return false;
+}
+
+SDL_HapticID *SDL_GetHaptics(int *count)
+{
+    if (count)
+        *count = 0;
+    return NULL;
+}
+
+const char *SDL_GetHapticNameForID(SDL_HapticID instance_id)
+{
+    (void)instance_id;
+    return NULL;
+}
+
+SDL_Haptic *SDL_OpenHaptic(SDL_HapticID instance_id)
+{
+    (void)instance_id;
+    return NULL;
+}
+
+void SDL_CloseHaptic(SDL_Haptic *haptic)
+{
+    (void)haptic;
+}
+
+bool SDL_InitHapticRumble(SDL_Haptic *haptic)
+{
+    (void)haptic;
+    return false;
+}
+
+bool SDL_PlayHapticRumble(SDL_Haptic *haptic, float strength, Uint32 length)
+{
+    (void)haptic;
+    (void)strength;
+    (void)length;
+    return false;
 }

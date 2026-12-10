@@ -1,0 +1,48 @@
+name: vita-port-lib
+
+# Phase 1: compile the port + the portable winrecomp runtime for the Vita into libgta2_port_vita.a.
+on:
+  push:
+    paths:
+      - ".github/workflows/vita-port-lib.yml"
+      - "vita/**"
+      - "port/src/**"
+      - "winrecomp/runtime/**"
+  workflow_dispatch:
+
+jobs:
+  library:
+    runs-on: ubuntu-latest
+    container:
+      image: vitasdk/vitasdk:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        shell: bash
+        run: cmake -S vita -B build -DCMAKE_TOOLCHAIN_FILE=$VITASDK/share/vita.toolchain.cmake
+      - name: Build (log kept)
+        shell: bash
+        run: |
+          set +e
+          cmake --build build -j"$(nproc)" -- -k 0 > build.log 2>&1
+          rc=$?
+          echo "build exit code: $rc"
+          echo "errors: $(grep -c ' error' build.log || true)  warnings: $(grep -c 'warning:' build.log || true)"
+          exit $rc
+      - name: Check the library
+        shell: bash
+        run: |
+          ls -la build/libgta2_port_vita.a
+          arm-vita-eabi-readelf -h build/libgta2_port_vita.a | head -20 || true
+      - name: Show build log
+        if: always()
+        shell: bash
+        run: |
+          grep -E " error|warning:" build.log | head -150 || true
+          tail -20 build.log || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vita-port-lib-log
+          path: build.log
+          if-no-files-found: ignore
