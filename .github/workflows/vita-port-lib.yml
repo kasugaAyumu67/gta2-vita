@@ -24,7 +24,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          cmake --build build -j"$(nproc)" -- -k 0 > build.log 2>&1
+          cmake --build build -j"$(nproc)" -- -k > build.log 2>&1
           rc=$?
           echo "build exit code: $rc"
           echo "errors: $(grep -c ' error' build.log || true)  warnings: $(grep -c 'warning:' build.log || true)"
