@@ -65,3 +65,21 @@ What is still missing for an executable (phase 2 and 3), measured on the host wi
 - **Phase 4.** Game data on the Vita (`ux0:data/GTA2VITA/`), first run, and tests on hardware.
 
 Game data is not in the repo. The user supplies `GTA2.exe` (the free 2004 installer).
+
+## Phase 2: done (2026-12-10)
+
+- `translate.yml` (manual only) lifts `gta2.exe` (15 C files) and `binkw32.dll` (3 C files), then links the executable against `libgta2_port_vita.a`.
+- Run 48676249403 at 8579c34: lift exit 0, build exit 0, 0 compile errors, 0 unresolved symbols, VPK built (4.8 MB). The VPK is not uploaded and no artifacts are kept.
+- The CI job only reports counts and symbol names. Nothing of the game leaves the runner.
+
+Phase 3 still needs: real input (sceCtrl), audio (sceAudioOut replacing the stub), the vitaGL renderer (replacing the gbh/vid stubs), the Vita runtime entry and the `ux0:data/GTA2VITA/` data path.
+
+### Building the VPK locally
+
+The VPK contains the game code, so it is built on your own machine from your own copy of GTA 2:
+
+1. Run the lifter on your installed game folder (same as CI):
+   `python3 port/tools/setup_build.py lift --game <GTA2 folder> --toolkit winrecomp --config port/config --work <work dir>`
+2. Build with VitaSDK installed:
+   `cmake -S vita -B build -DGTA2_GEN_DIR=<work>/gen/gta2/src -DGTA2_BINK_GEN_DIR=<work>/gen/bink/src -DCMAKE_TOOLCHAIN_FILE=$VITASDK/share/vita.toolchain.cmake && cmake --build build`
+3. The VPK appears in `build/`. Copy it to the Vita yourself; do not upload it to the repo or to a release.
