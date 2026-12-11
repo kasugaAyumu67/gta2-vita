@@ -1,0 +1,133 @@
+name: build-vpk-private
+
+# TEMPORARY: builds the VPK and keeps it as a 1-day artifact so the owner can download it.
+# It refuses to run unless the repository is PRIVATE, because artifacts of a public repo are public.
+# Delete the artifact (gh api -X DELETE) as soon as the VPK is downloaded, and delete this file later.
+# Manual only (workflow_dispatch).
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  vpk:
+    name: Build the VPK (private repository only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      GTA2_DATA_URL: ${{ secrets.GTA2_DATA_URL }}
+    steps:
+      - name: Refuse to run in a public repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          priv=$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)
+          echo "repository private: $priv"
+          if [ "$priv" != "true" ]; then
+            echo "::error::This repository is public. The VPK contains game code and must not be an artifact here."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - name: Check secret
+        run: |
+          if [ -z "$GTA2_DATA_URL" ]; then
+            echo "::error::Secret GTA2_DATA_URL is missing"
+            exit 1
+          fi
+
+      - name: Install tools
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y unshield unzip file python3-capstone python3-pefile
+
+      - name: Download installer
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/port/work/download"
+          curl -fL --retry 3 -o "$GITHUB_WORKSPACE/port/work/download/GTA2.exe" "$GTA2_DATA_URL"
+          F="$GITHUB_WORKSPACE/port/work/download/GTA2.exe"
+          size=$(stat -c%s "$F")
+          echo "downloaded $size bytes"
+          if [ "$size" -lt 1000000 ]; then
+            echo "::error::The download is not the game (only $size bytes). GTA2_DATA_URL must be a direct link."
+            exit 1
+          fi
+
+      # Output of the extraction and the lifter can name game functions: it goes to a file, never to the log.
+      - name: Extract game files
+        run: |
+          W="$GITHUB_WORKSPACE"
+          F="$W/port/work/download/GTA2.exe"
+          mkdir -p "$W/port/work/state"
+          if file -b "$F" | grep -qi "zip"; then
+            mkdir -p "$W/port/work/folder"
+            unzip -q "$F" -d "$W/port/work/folder"
+            python3 "$W/port/tools/setup_build.py" extract --folder "$W/port/work/folder" \
+              --work "$W/port/work/extract_tmp" --game "$W/port/extract/game" > "$W/port/work/state/extract.log" 2>&1
+          else
+            python3 "$W/port/tools/setup_build.py" extract --installer "$F" \
+              --unshield "$(command -v unshield)" --work "$W/port/work/extract_tmp" \
+              --game "$W/port/extract/game" > "$W/port/work/state/extract.log" 2>&1
+          fi
+          echo "extract exit code: $?"
+
+      - name: Lift gta2.exe to C
+        run: |
+          W="$GITHUB_WORKSPACE"
+          # both modules: gta2.exe (the game) and binkw32.dll (its Bink video decoder)
+          python3 "$W/port/tools/setup_build.py" lift \
+            --game "$W/port/extract/game" --toolkit "$W/winrecomp" --config "$W/port/config" \
+            --work "$W/port/work/lift" > "$W/port/work/state/lift.log" 2>&1
+          rc=$?
+          echo "lift exit code: $rc"
+          n=$(ls "$W/port/work/lift/gen/gta2/src"/*.c 2>/dev/null | wc -l)
+          b=$(ls "$W/port/work/lift/gen/bink/src"/*.c 2>/dev/null | wc -l)
+          echo "generated .c files: gta2 $n, bink $b"
+          test "$rc" -eq 0 && test "$n" -gt 0 && test "$b" -gt 0
+
+      # Build inside the VitaSDK image, mounted from the workspace. Only counts are printed.
+      - name: Build the VPK
+        run: |
+          W="$GITHUB_WORKSPACE"
+          docker run --rm -v "$W:/src" -w /src vitasdk/vitasdk:latest bash -c '
+            cmake -S vita -B /src/build -DGTA2_GEN_DIR=/src/port/work/lift/gen/gta2/src \
+              -DGTA2_BINK_GEN_DIR=/src/port/work/lift/gen/bink/src \
+              -DCMAKE_TOOLCHAIN_FILE=$VITASDK/share/vita.toolchain.cmake > /src/port/work/state/configure.log 2>&1 &&
+            cmake --build /src/build -j"$(nproc)" -- -k > /src/port/work/state/build.log 2>&1
+            echo $? > /src/port/work/state/build.rc'
+          echo "build exit code: $(cat "$W/port/work/state/build.rc" 2>/dev/null || echo unknown)"
+          echo "compile errors: $(grep -c ' error' "$W/port/work/state/build.log" 2>/dev/null || echo 0)"
+          echo "warnings: $(grep -c 'warning:' "$W/port/work/state/build.log" 2>/dev/null || echo 0)"
+          # unresolved symbols: names only (no code), grouped
+          grep -oE "undefined reference to \`[^']+'" "$W/port/work/state/build.log" 2>/dev/null \
+            | sed "s/undefined reference to \`//; s/'$//" | sort -u > "$W/port/work/state/undef.txt" || true
+          echo "unresolved symbols: $(wc -l < "$W/port/work/state/undef.txt")"
+          echo "  sub_* (lifted game functions): $(grep -c '^sub_' "$W/port/work/state/undef.txt" || true)"
+          echo "  other: $(grep -vc '^sub_' "$W/port/work/state/undef.txt" || true)"
+          grep -v '^sub_' "$W/port/work/state/undef.txt" | head -60 || true
+          test "$(cat "$W/port/work/state/build.rc" 2>/dev/null || echo 1)" -eq 0 || { echo "::error::build failed (see the counts above)"; exit 1; }
+
+      - name: Keep the VPK as a 1-day artifact (private repo)
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gta2-vita-vpk
+          path: build/gta2_vita.vpk
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Check the VPK (size only), then remove game output
+        if: always()
+        run: |
+          W="$GITHUB_WORKSPACE"
+          if [ -f "$W/build/gta2_vita.vpk" ]; then
+            echo "VPK built: $(stat -c%s "$W/build/gta2_vita.vpk") bytes (not uploaded)"
+          else
+            echo "VPK not built"
+          fi
+          # the container runs as root, so its files need sudo to remove
+          sudo rm -rf "$W/port/work" "$W/port/extract" "$W/build"
