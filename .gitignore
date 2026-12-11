@@ -7,3 +7,7 @@ port/work/
 port/extract/
 port/gen/
 port/analysis/
+
+# local VPK build output (game-derived)
+build/
+build_out/
